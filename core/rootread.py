@@ -8,6 +8,7 @@
 import atexit
 import ctypes
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -19,6 +20,7 @@ from . import dmg
 
 _LOCK = threading.Lock()
 _TWINS = {}          # 原挂载点 → noowners 挂载点
+_COPIES = {}         # 自己的、但权限不让读的文件 → 可读的临时副本
 _MODES = {}          # 在克隆上补过读权限的路径 → 原权限
 
 
@@ -72,11 +74,39 @@ def denied(path):
     return not stat.S_ISLNK(mode) and not os.access(path, os.R_OK | (os.X_OK if stat.S_ISDIR(mode) else 0))
 
 
+def _own_copy(path):
+    """构建目录里自己的、只能执行不能读的程序（改写层的 visudo 照原样是 0111）：临时补读权限复制一份，原文件权限不变。"""
+    with _LOCK:
+        if path in _COPIES:
+            return _COPIES[path]
+        try:
+            st = os.lstat(path)
+        except PermissionError:
+            return None
+        real = os.path.realpath(os.path.dirname(path)) + "/"
+        if (not stat.S_ISREG(st.st_mode) or not st.st_mode & stat.S_IXUSR or st.st_uid != os.geteuid() or any(real.startswith(p + "/") for p in _TWINS)
+                or not dmg.LINUX and _mounted_image(os.path.dirname(path))):
+            return None
+        handle, copy = tempfile.mkstemp(prefix="refract-readable-")
+        os.close(handle)
+        atexit.register(lambda: os.path.exists(copy) and os.unlink(copy))
+        os.chmod(path, stat.S_IMODE(st.st_mode) | stat.S_IRUSR)
+        try:
+            shutil.copyfile(path, copy)
+        finally:
+            os.chmod(path, stat.S_IMODE(st.st_mode))
+        _COPIES[path] = copy
+        return copy
+
+
 def readable(path):
     """能读到同样内容的路径：读得了就是它自己。"""
     path = os.fspath(path)
     if not denied(path):
         return path
+    own = _own_copy(path)
+    if own:
+        return own
     twin = _twin(path)
     mode = os.lstat(twin).st_mode
     want = stat.S_IRUSR | (stat.S_IXUSR if stat.S_ISDIR(mode) else 0)
