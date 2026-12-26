@@ -465,11 +465,13 @@ static ULONG AddRef(void *self) { return ++refs; }
 static ULONG Release(void *self) { return refs ? --refs : 0; }
 
 // ---- 初始化 ----
+void KeepCaptureControlsAfterTap(CFStringRef app);    // capture_controls.c
 static OSStatus Initialize(CMIOHardwarePlugInRef self) { return kCMIOHardwareIllegalOperationError; }
 
 static OSStatus InitializeWithObjectID(CMIOHardwarePlugInRef self, CMIOObjectID obj)
 {
     pluginID = obj;
+    KeepCaptureControlsAfterTap(CFSTR("com.apple.QuickTimePlayerX"));
     plugIn = self;
     logger = os_log_create("com.apple.cmio.DAL.AppleH6CameraInterface", "plugin");
     q = dispatch_queue_create("AppleH6CameraInterface", 0);
