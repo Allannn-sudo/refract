@@ -1385,7 +1385,9 @@ class FamilyBuilder:
         print(f"      账本：{ledger.summary(self.ledger[m.bundle])}")
         self.open_items = getattr(self, "open_items", []) + [f"{m.bundle}：{x}" for x in ledger.open_items(self.ledger[m.bundle])]
         if plan.failures:
-            raise ValueError(f"{m.bundle}: {len(plan.failures)} 处该改又改不了：{[f"{f['address']:#x} {f['reason']}" if isinstance(f, dict) else f"{f.address:#x} {f.basis} {f.detail}" for f in plan.failures][:8]}")
+            detail = [f"{f['address']:#x} {f['reason']}" if isinstance(f, dict) else f"{f.address:#x} {f.basis} {f.detail}"
+                      for f in plan.failures]
+            raise ValueError(f"{m.bundle}: {len(plan.failures)} 处该改又改不了：{detail[:8]}")
         self.rewrite_report[m.bundle] = dict(
             applied=n, by_kind=kinds, skipped_low=sum(1 for r in plan if r.confidence == "low" and r.new != r.old),
             unknown=len(plan.unknown), field_unknown=len(plan.field_unknown), failures=len(plan.failures), stats=plan.stats)
