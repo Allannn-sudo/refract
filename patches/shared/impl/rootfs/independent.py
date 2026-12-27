@@ -70,12 +70,13 @@ def finish(ctx, sep=None, factory=None):
     session.sh(f"/usr/sbin/chown 0:0 {caches}/apticket.der && chmod 644 {caches}/apticket.der")
     default_init_data(ctx)
     relative = "System/Library/Caches/com.apple.factorydata"
-    if factory or relative in donors.whitelist():         # A7 没有这个目录
-        factorydata = f"/mnt7/hardware/FactoryData/{relative}"
-        session.sh(f"mkdir -p {factorydata} /mnt6/{relative}")
-        if factory:
-            factory(factorydata)
-        elif donor:
+    factorydata = f"/mnt7/hardware/FactoryData/{relative}"
+    # 没有数据也要建：开机的 mount-phase-2 要把前者 bind 到后者上，缺目录就 panic。
+    session.sh(f"mkdir -p {factorydata} /mnt6/{relative}")
+    if factory:
+        factory(factorydata)
+    elif relative in donors.whitelist():                  # A7 原机没有这份数据
+        if donor:
             session.deploy_path(f"{donor}/{relative}", factorydata, uid=0, gid=0)
         else:
             session.sh(f"cp -a /mnt1/{relative}/. {factorydata}/")
