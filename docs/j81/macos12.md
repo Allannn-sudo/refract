@@ -18,6 +18,8 @@ iPad Air 2（J81 / A8X）上的 macOS 12.6（21G115），系统装在独立的 `
 | --- | --- |
 | 显示与触摸 | 横屏由 SkyLight 内部合成，自动旋转只在两个横屏方向间切换并经黑场过渡（见下文“转屏与触摸”）；触摸翻译成指针、单指移动即左键拖拽（拖窗口、拉选择框、选字）、双指滚动（甩动有惯性）、长按右键、双指轻点右键、捏合缩放（原生放大手势）；落在屏幕键盘或其浮动按钮上的触摸按下即按下（可按住连发），不做长按右键 |
 | Wi-Fi、蓝牙 | 蓝牙键盘配对可用 |
+| 视频硬解码 | H.264 由 A8X 的 VXD393 解码，Safari 的网页视频也走它（MSE、HLS、MP4；720p60 时 GPU 进程占一个核心的 74% → 18%）；HEVC 是软解，VP9、AV1 不支持 |
+| 视频硬编码 | H.264 由 A8X 的 AVE 编码（iPadOS 的 `H264H7.videoencoder`）：720p 约 290 帧/秒，1080p 约 170 帧/秒，软编是 28 帧/秒；录屏（`screencapture -v`）与 `avconvert` 已验证；Photo Booth 用摄像头录 13 秒，1376x918、29.9 帧/秒（还需要 #118 的修正，否则影片会作废）。QuickTime 录像待验证。没有 HEVC 硬编码 |
 | 音频、摄像头 | 麦克风录音要 GUI 用户身份并授权（TCC） |
 | Touch ID | 录入可用；解锁要开 `kbtoken`（双系统默认不开，此时解锁退回密码，见"Touch ID 与设备钥匙包"） |
 | 睡眠与唤醒 | 睡眠后按电源键从内存唤醒，已实测 1 分钟与 5 分钟两轮 |
@@ -88,7 +90,7 @@ iPad Air 2（J81 / A8X）上的 macOS 12.6（21G115），系统装在独立的 `
 
 ## Wi-Fi 与蓝牙
 
-- **apple80211 ioctl 权限**（`kc.wlan_ioctl_open`）：按 macOS 的分工，读（`SIOCGA80211`）任何进程都能发，CoreWLAN、菜单栏、设置助理照常列网卡和读状态；写（`SIOCSA80211`：开关电源、关联/断开、信道、国家码、功率、建 AWDL/P2P 接口）要 root 或 iOS 的 `com.apple.wlan.authentication`。macOS 12 的关联、扫描都由 root 的 airportd 代发，普通应用经 XPC 找它。上机核对：普通用户跑 `/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport -I` 能出信息；普通用户跑 `airport -z`（断开）失败、`sudo airport -z` 成功；菜单栏能扫到并连上网络。
+- **apple80211 ioctl 权限**（`kc.wlan`）：按 macOS 的分工，读（`SIOCGA80211`）任何进程都能发，CoreWLAN、菜单栏、设置助理照常列网卡和读状态；写（`SIOCSA80211`：开关电源、关联/断开、信道、国家码、功率、建 AWDL/P2P 接口）要 root 或 iOS 的 `com.apple.wlan.authentication`。macOS 12 的关联、扫描都由 root 的 airportd 代发，普通应用经 XPC 找它。上机核对：普通用户跑 `/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport -I` 能出信息；普通用户跑 `airport -z`（断开）失败、`sudo airport -z` 成功；菜单栏能扫到并连上网络。
 - **MAC 地址不随机**：macOS 12 没有"私有 Wi-Fi 地址"；iOS 驱动的扫描地址随机化由 iOS 的 wifid 下发，这里没有 wifid，探测和关联都用网卡的真实 MAC（未上机抓包确认）。
 - **国家码**：iOS 由 wifid 按定位/基带设驱动的国家码，这里没有 wifid，驱动停在自己的默认区域，部分信道可能只能被动扫描或不可用。目前没有改动。
 - **NVRAM**：common 分区只有 2032 字节，睡眠时 SEP 的 ART（`com.apple.System.sep.art`）也存在里面；被 Mac 变量写满后，睡眠时 AppleSEPManager panic（`capturing sleep ART`）。内核钩子 `hk_nvram_perm`（`hooks.S` 的 `.Lnvram_mac_vars`）只拦用户态对下面这些变量的**写**（按 KernelOnly 处理），内核自己不受限；**读和删**放行给 root（以及带 `com.apple.private.iokit.nvram-read-access` / `nvram-write-access` 的进程）：普通用户的 `nvram -p` 看不到它们，`sudo nvram -p` 看得到，`sudo nvram -d <名>` 能删。`*` 结尾的按前缀匹配。
@@ -115,7 +117,7 @@ iPad Air 2（J81 / A8X）上的 macOS 12.6（21G115），系统装在独立的 `
 
     写依旧被拦，删掉后不会再长回来。`sudo nvram -c`（清空全部）也会清掉它们，但会连 `boot-args`、`auto-boot` 等一起清，不建议。列表里名字带 `40A0DDD2-77F8-4392-B4A3-1E7304206516:` 前缀的是系统 GUID 下的变量，删时要带上前缀；系统 GUID 下内核另有名单/entitlement 限制，root 也可能删不掉（与这个钩子无关）。
     操作码核对（21G115 宿主内核）：`verifyPermission` 第一个参数 1 读、2 写、3 删、4 Obliterate、5 Reset，钩子只把 2（和未知的 0）判成 KernelOnly。
-  - 名单外的 Mac 变量仍能写进来。核对占用：
+  - 名单外的 Mac 变量仍能写进来；内核另给睡眠 ART 预留 384 字节，会占到预留的写入返回 no space（`nvram_reserve.c`，未上机）。核对占用：
 
     ```sh
     sudo nvram -p                                              # 全部变量（名单里的变量普通用户看不到，要 sudo）
@@ -176,7 +178,16 @@ mdfind -name Safari | head -3     # App 仍能搜到
 
 ## 开关（端口默认值与每个系统的覆盖）
 
-上面各节的开关（`ssh_usb_only`：SSH 只听回环、要插 USB，默认关，Wi-Fi 也能用密钥连；`trim_*`、`disable_background_gpu_analysis`、`visual_defaults`、`reduce_transparency`、`ios_thermalmonitord`、`brightness_floor`、`auto_brightness`、`hardware_buttons`、`window_button_targets`）的默认值写在 `ports/j81.py` 或补丁里；每个系统的记录还可以单独覆盖（`volumes.json` 里系统的 `config.settings`），构建、patch-rootfs 时合到目标清单上（`core/target.apply_settings`）。能改哪些键由补丁声明（各补丁叶子的 `settings`，`core/patch.declared_settings`），拼错或类型不对（开关只认 true/false）直接报错。
+上面各节的开关（`ssh_usb_only`：SSH 只听回环、要插 USB，默认关，Wi-Fi 也能用密钥连；`trim_*`、`disable_background_gpu_analysis`、`visual_defaults`、`reduce_transparency`、`ios_thermalmonitord`、`brightness_floor`、`auto_brightness`、`hardware_buttons`、`window_button_targets`、`speaker_protection`）的默认值写在 `ports/j81.py` 或补丁里；每个系统的记录还可以单独覆盖（`volumes.json` 里系统的 `config.settings`），构建、patch-rootfs 时合到目标清单上（`core/target.apply_settings`）。能改哪些键由补丁声明（各补丁叶子的 `settings`，`core/patch.declared_settings`），拼错或类型不对（开关只认 true/false）直接报错。
+
+另有一个各机型各系统通用的启动链开关 `refract_boot_logo`（默认 true，启动中显示 `core/boot_art/` 里的全屏 Refract 图，macOS 用横版；false 换回苹果原标），改后直接 `boot` 即可，不用重跑 patch-rootfs；尚未上机验证。
+
+内核里可以单独关的改动也是启动链开关，默认都开，改后直接 `boot`（会重建内核）：
+
+| 开关 | 补丁 |
+|---|---|
+| `kernel_mac_identity` | `agx_core_count`、`hw_model_identifier`、`kext_collection_type`、`nand_internal_icon` |
+| `kernel_more_swap` | `swap_files`、`swap_first` |
 
 ```sh
 .venv/bin/python refract.py --device j81 slots settings macos12-1            # 列出能改的开关：端口默认值 → 实际值，* 为覆盖
@@ -187,7 +198,7 @@ mdfind -name Safari | head -3     # App 仍能搜到
 改了开关以后：
 
 - 还没装的系统：照常 install 即可。
-- 已装的系统：记录标上"待 patch-rootfs"（`settings_pending_rootfs`），启动包标为过期。设备上的文件要重跑 `sudo refract.py patch-rootfs --system <编号>`（只重跑声明了开关、且开关值变了的补丁：rootfs 补丁的断点里带着开关值）再 `build`（TrustCache 的指纹也带着开关值）才生效，**不用重装、不清数据**。
+- 已装的系统：记录标上"待 patch-rootfs"（`settings_pending_rootfs`），启动包标为过期。设备上的文件要重跑 `refract.py patch-rootfs --system <编号>`（只重跑声明了开关、且开关值变了的补丁：rootfs 补丁的断点里带着开关值）再 `build`（TrustCache 的指纹也带着开关值）才生效，**不用重装、不清数据**。
 - 只改记录不跑 patch-rootfs 就直接 `build`/`boot`：refract 会警告。启动包按新开关重建 TrustCache，系统卷上的文件却还是旧的：开关不生效，关掉的程序（如温控、按键代理）还在盘上却不在 TrustCache 里、起不来。所以一定先 patch-rootfs。
 - **蓝牙串口**：bluetoothd 的 launchd 项包了一层 `/bin/sh`，每次启动 bluetoothd 前先等 `/dev/uart.bluetooth` 出现、建软链接 `/dev/cu.BLTH`、把节点改成 root 独占（0600），再 exec bluetoothd；不再用单独的 `com.refract.bluetooth-uart` 守护进程。波特率仍是 115200，UART 睡眠仍关闭。上机核对：`ls -l /dev/uart.bluetooth /dev/cu.BLTH` 应为 `crw-------  1 root  wheel … /dev/uart.bluetooth` 和 `/dev/cu.BLTH -> /dev/uart.bluetooth`；`sudo launchctl kickstart -k system/com.apple.bluetoothd` 后蓝牙键盘仍能重连。
 
@@ -200,6 +211,7 @@ mdfind -name Safari | head -3     # App 仍能搜到
 - **默认软件渲染**：DSC 补丁 `gl_renderer`（libGFXShared 读不到 IOGLBundleName 时改用 AppleMetalOpenGLRenderer，让 OpenGL 借 Metal 走 GPU）在 j81 上默认不打。上机实测 Photo Booth 拍照、QuickTime 录像时 GPU 固件报 firmware-detected lockup，进程被内核拉黑终止；不打时 OpenGL 用软件渲染，慢一些但不崩。要试 GPU 渲染，在 `ports/j81.py` 的 `dsc_patches` 里取消注释那一行再构建。本节其余的 GL 垫片（`gl_window_shim`、`glvm_relay`）只在打了 `gl_renderer` 时起作用。
 - **打了 `gl_renderer` 时，`agx_shim.c` 补上的几处**（A8X 或 iPadOS 编译器与 macOS 渲染器对不上）：
   - 多重采样附件推迟决定 store action 会卡死 GPU（上面说的 Photo Booth 拍照就是这个），改为一开始就保存；
+  - 多重采样颜色附件的 StoreAndMultisampleResolve（要 Apple3 起才有）会让 GPU 随机卡死，拆成“保留样本”和“载入后解析”两趟。Safari 的 WebGL 一开抗锯齿加阴影就卡 5 秒，拆开后 three.js 场景（200 个物体、阴影）从约 3 帧/秒到约 50 帧/秒，22 秒内没有卡死；两个颜色附件时原来解析出来全黑，现在与 Mac 相符（误差在边缘像素的舍入）；
   - iPadOS 编译器给出的管线反射里，uniform block 和固定管线、ARB 程序的 uniform 缓冲没有名字，渲染器不绑，画面丢失（旧式 OpenGL 一用矩阵就什么都画不出来）；补上名字；
   - `glGenerateMipmap` 走到渲染器里没有实现的 CPU 路径而 abort；改走 GPU；
   - `glDrawElementsBaseVertex` 等带 base 的画法驱动会抛异常；第三方程序里平移顶点缓冲偏移来画（`agx_base_draw.c`）。
@@ -244,7 +256,27 @@ ioreg -lw0 -r -n Speaker | grep "is private"           # Yes
 log show --last 10m --predicate 'process == "coreaudiod" AND senderImagePath CONTAINS "MacAudio"'   # 不应有 "DSP configuration failed"
 ```
 
-**安全**：iPadOS 用功放回采的电压/电流做扬声器保护（调音 EQ、限幅、振膜行程与温度模型）；macOS 下这套保护**不运行**。为降低损坏喇叭的风险：功放增益固定在 **0x10**（出厂 0x16，约低 6 dB），DSP 再降 3 dB，并切掉 200 Hz 以下。开机时功放驱动往往比音频设备晚注册，所以把增益表压到上限会在几个时机尝试，以先找到功放的那次为准（只降不升，重复执行无副作用）：设备初始化、发布或重发布控件与流，以及给扬声器设控件时（每次开流先取消静音，走的就是这里，若真的改了表会立即重写功放寄存器）。这几处都不能严格保证早于功放第一次上电。外放时避免长时间满音量播放重低音。真正的保护守护进程（类似 Asahi 的 speakersafetyd）还没有做。
+**安全**：iPadOS 用功放回采的电压/电流做扬声器保护（调音 EQ、限幅、振膜行程与温度模型）；macOS 下回采没有接，只跑不看回采的那一半（见下面的“扬声器保护插件”）。为降低损坏喇叭的风险：功放增益固定在 **0x10**（出厂 0x16，约低 6 dB），DSP 再降 3 dB，并切掉 200 Hz 以下。功放驱动每次上电都直接按设备树的 `speaker-config` 写增益，所以在设备树里改（`dt/speaker_safety.py`），第一次上电就是 0x10；内核代码不再改增益。数据和 J81 出厂值不符时 `build` 报错停下，不会做出增益是 0x16 的启动包。**改过后要重新 `build`**。上机核对：`ioreg -l -w0 | grep speaker-config` 应是 `d110…d110…`（两颗功放的第 2 字节都是 `10`），音量怎么调都不变。外放时避免长时间满音量播放重低音。
+
+**扬声器保护插件**（开关 `speaker_protection`，默认开；已上机：左右都出声，满音量不破音，日志里没有参数报错，限幅效果只凭听感，没有单独量过）：在 DSP 图的最后接上 macOS 自带的 `aufx spp3`（Apple Silicon Mac 也用它），参数用 iPadOS 15.8.8 里 J81 自己的 `j81-aufx-spp3-appl.plist`，构建时从用户自己的 IPSW 读，sha256 对不上就报错停下。插件按模型估算振膜位移（上限 0.35 mm）和音圈温度，超了就压低音量。只做开环：没有真实的电压、电流，喇叭个体差异、环境温度高时估不准。它不代替上面三项，功放增益、-3 dB、200 Hz 高通都保留。
+
+- 参数缺失或版本不对时插件固定衰减 20 dB；插件找不到或图建不起来时没有声音。都不会直通。
+- 参数里的 `ag`（10.3，满幅对应的喇叭峰值电压）看起来是按出厂增益 0x16 定的，这一点是推断。现在增益是 0x10，实际电压更低，插件会压得偏早。
+- **更新已装的系统**：先 `sudo refract.py patch-rootfs --system <编号>`，再 `build`、`boot`，不用重装、不清数据。新加的都是数据文件，但启动包的指纹里带着开关值，所以要再 `build` 一次。
+- **退回没有插件的调音**：`refract.py slots set <编号> --setting speaker_protection=false`，同样 `patch-rootfs`、`build`、`boot`。图、均衡和数据库恢复成接插件之前的内容，新加的两个文件会删掉。
+
+不出声的试算（`tools/spp3_check`，`build.sh` 在 Mac 上编译）：
+
+- `spp3_check` 只试插件：限幅曲线、参数出错时的衰减、温度模型、耗时、日志，和 Mac 上的对照表比；
+- `graph_check` 试整张图：用 `graph_files.py` 从原版文件生成的目录。12.6 上没有离线渲染的接口，只核对图能不能建起来、参数设没设上；渲染结果在 Mac 上用同一份 12.6 插件看。
+
+两个都通过之后才外放，从小音量开始。上机核对：
+
+```sh
+log show --last 10m --info --predicate 'senderImagePath CONTAINS "AudioDSP" AND eventMessage CONTAINS "Essential plist parsing"'   # 应为空；有就是参数没设上，正在固定衰减 20 dB
+log show --last 10m --info --predicate 'senderImagePath CONTAINS "AudioDSP" AND eventMessage CONTAINS "plist"'                     # 其他参数报错
+```
+
 ## 内存（2 GB）
 
 内核是 iPadOS 的，带 jetsam：可用内存低于水位线时按档位从低到高杀进程（Mac 的内核没有这一步，所以 macOS 自带的表放在这里不合适）。
@@ -265,7 +297,7 @@ log show --last 10m --predicate 'process == "coreaudiod" AND senderImagePath CON
   系统设置的面板和各种 ViewService 是单独的 XPC 服务，把画面嵌进主程序窗口。原表只给它们 15 MB 软上限，一打开就超，内存紧张时最先被杀，面板变成一片白（“桌面与屏幕保护程序”用到 160 MB）；改成 300 MB，与系统设置主程序相同。新表已在设备上核对过；那次面板仍然变白，但同时有另一个崩溃（着色器编译服务共享的代码被代码签名检查拦下），单看这一处的效果还没有上机验证。
   上机核对：`launchctl print system/com.apple.WindowServer | grep -i jetsam`（应为 `jetsam priority = 19` 和 `jetsam memory limit (active, soft) = 1536 MB`，没有 `hard`）、`launchctl print gui/501/com.refract.osk | grep -i jetsam`、`launchctl print system/com.apple.watchdogd | grep -i jetsam`；被杀的记录看 `log show --last 1h --predicate 'eventMessage CONTAINS "memorystatus"'`。
 - **交换文件**（`vm_compressor=4` + `com.refract.swapfile-prefix`）：iOS 内核默认把交换文件建在 `/private/var/vm`（Data 卷），开机任务等 VM 卷挂上后把 `vm.swapfileprefix` 改成 `/System/Volumes/VM/swapfile`。VM 卷 2 分钟内没挂上就以非零退出，launchd 60 秒后重跑，直到设成功；本次开机还没用过交换（`vm.swapusage` 的 total 为 0）时顺手清掉上次残留的 swapfile。结果写统一日志和 `/private/var/log/refract-swap.log`。
-  上机核对：`sysctl vm.swapfileprefix vm.swapusage`、`ls -l /System/Volumes/VM`、`log show --last boot --predicate 'senderImagePath CONTAINS "logger" AND eventMessage CONTAINS "swapfileprefix"'`。交换文件每个 1 GB，数量由内核限制；16 GB 机型要留意剩余空间（`df -h /System/Volumes/VM`），APFS 容器满了内核不再建新的交换文件，接着就是 jetsam 杀进程。
+  上机核对：`sysctl vm.swapfileprefix vm.swapusage`、`ls -l /System/Volumes/VM`、`log show --last boot --predicate 'senderImagePath CONTAINS "logger" AND eventMessage CONTAINS "swapfileprefix"'`。交换文件每个 128 MB，上限 32 个（`kc.swap_files`）；16 GB 机型要留意剩余空间（`df -h /System/Volumes/VM`），APFS 容器满了内核不再建新的交换文件，接着就是 jetsam 杀进程。
 - **Hardware 卷**：`com.refract.hardware-volume` 改为常驻的 `refract-hwvol`，阻塞在 kqueue 的文件系统挂载/卸载事件上，diskarbitrationd 卸掉 Hardware 卷就重挂；不再每 3 秒跑一次 `mount | grep`。上机核对：`mount | grep Hardware`、`log show --predicate 'subsystem == "com.refract.hwvol"'`。
 
 ## 温控
@@ -283,15 +315,12 @@ log show --last 10m --predicate 'process == "coreaudiod" AND senderImagePath CON
   hidutil list --matching '{"PrimaryUsagePage":0xff00,"PrimaryUsage":5}'   # 温度传感器
   ```
   要关掉的症状：不热时也明显变慢、`CPU_Speed_Limit` 长期低于 100、亮度被压低拉不上去、thermalmonitord 反复崩溃重启；或者反过来，长时间高负载后机身烫手却从不降频（模型在 macOS 上没起作用）。
-- **关掉**：`ports/j81.py` 改成 `"ios_thermalmonitord": False`，或只改这个系统的记录：`refract.py slots set <编号> --setting ios_thermalmonitord=false`；然后 `sudo refract.py patch-rootfs --system <编号>`、`sudo refract.py build --system <编号>`（TrustCache 跟着变）再启动。设备上换回 macOS 原版的 thermalmonitord 与 launchd 配置，不用重装、不清数据。
-## Apple 的可下载资源
+- **关掉**：`ports/j81.py` 改成 `"ios_thermalmonitord": False`，或只改这个系统的记录：`refract.py slots set <编号> --setting ios_thermalmonitord=false`；然后 `refract.py patch-rootfs --system <编号>`、`refract.py build --system <编号>`（TrustCache 跟着变）再启动。设备上换回 macOS 原版的 thermalmonitord 与 launchd 配置，不用重装、不清数据。
+## Apple 的可下载资源与内部版标志
 
-桌面图片、字体、词典、语音等的目录由 `mobileassetd` 取。它把本系统当成 Apple 内部版本（csrctl 放开了 `APPLE_INTERNAL`），默认去内部服务器，列表一直为空。安装时在 `/Library/Preferences/com.apple.MobileAsset.plist` 里按类型写了公开地址（`firstboot.py` 的 `MOBILEASSET_TYPES`）。装在这个改动之前的系统，按类型补一条再重启服务即可：
+桌面图片、字体、词典、语音等的目录由 `mobileassetd` 取，它只看 `csr_check(APPLE_INTERNAL)`：放开这一位就去 `basejumper.apple.com` 取，列表一直为空。内核 csrctl 和 kext 桩现在报 `0xfef`（不含这一位），不再写 `MobileAssetServerURL-…`（未上机）。早先装的系统里那份 `/Library/Preferences/com.apple.MobileAsset.plist` 指向的就是公开地址，可留可删。
 
-```sh
-sudo defaults write /Library/Preferences/com.apple.MobileAsset MobileAssetServerURL-com.apple.MobileAsset.DesktopPicture https://mesu.apple.com/assets/macos/
-sudo launchctl kickstart -k system/com.apple.mobileassetd
-```
+同一位也让 `securityd`、`appstored`、`cloudconfigurationd` 等走内部版分支，一并恢复成普通系统。代价：`log config --mode private_data:on` 用不了；要看日志里的 `<private>`，装带 `com.apple.system.logging` / `Enable-Private-Data` 的描述文件（未试）。
 
 ## 亮度、环境光、夜览
 
@@ -399,7 +428,34 @@ amfi_get_out_of_my_way=1 cs_enforcement_disable=1 max_task_pmem=1024 IOUSBDevice
 - 默认值改了以后，没存自定义值的系统下次 `build` 自动用新值；存了的要自己用 `slots set --bootargs` 改（必需项不用写）。
 - 上机核对：`sysctl kern.bootargs`。
 
-SSH ramdisk（安装、删除系统时用）：生成镜像时 dropbear 换成包装脚本（`-E`，日志写 stderr 再丢进 `/dev/null`），`-v` 控制台不再每秒刷 `failed lookup … requestor = dropbear`；只有确认 dropbear 支持 `-E` 才换。代价是 dropbear 自己的报错也看不到：SSH 连不上要排查时，把 `state/j81/sshramdisk` 改名挪开，设 `REFRACT_RAMDISK_QUIET=0` 再引导一次 ramdisk（按原样重新生成，日志照旧走 syslog/控制台）。
+## 首次启动后检查
+
+装完第一次进到桌面后按顺序过一遍，每项几分钟。命令在 iPad 的“终端”里跑，结果不对时看对应小节。
+
+1. **NVRAM，第一次睡眠之前做**：短按电源键就会睡眠，先别碰。common 分区只有约 2 KB，写满后睡眠会 panic（见“Wi-Fi 与蓝牙”的 NVRAM 一条）。
+
+   ```sh
+   sudo nvram -p | cut -f1 | grep -E '(^|:)(Bluetooth|bluetooth|preferred-|fmm-|efi-|LocationServicesEnabled|prev-lang|lca_has_keyboard|IAS)'   # 应没有输出
+   sudo nvram -p | awk -F'\t' '{print length($2), $1}' | sort -rn | head       # 不应有几百字节以上的陌生变量
+   ```
+
+   列出了东西就用 `sudo nvram -d <名字>` 逐个删；不要用 `sudo nvram -c`，会连 `boot-args`、`auto-boot` 一起清。
+2. **启动参数**：`sysctl kern.bootargs` 应与“构建”一节的默认值（或自己存的值）一致。
+3. **内存**：见“内存”一节。
+
+   ```sh
+   launchctl print system/com.apple.WindowServer | grep -i jetsam   # priority = 19，(active, soft) = 1536 MB，没有 hard
+   sysctl vm.swapfileprefix vm.swapusage
+   df -h /System/Volumes/VM                                         # 留意剩余空间，交换文件每个 128 MB
+   ```
+4. **蓝牙**：`ls -l /dev/uart.bluetooth /dev/cu.BLTH`，前者应为 `crw-------`、属主 root，后者是指向它的软链接。
+5. **扬声器，放声音之前做**：`ioreg -lw0 -r -n Speaker | grep "is private"` 应为 `Yes`；再从小音量开始放（见“扬声器：音量与安全”）。
+6. **触摸、键盘、按键**：点按、双指滚动、长按右键；屏幕键盘能弹出和收起；单击 Home 显示桌面；按住电源键 2 秒弹出关机对话框（点取消）。
+7. **亮度**：滑块拉到最低，应自动回到很暗但看得见的程度，不黑屏。
+8. **Touch ID**：先在“系统偏好设置 → 触控 ID”录一个指纹，没录之前拿不到解锁令牌。之后看 `sudo /usr/libexec/refract-kbtoken --status`：单系统应已开启，锁屏后可以用指纹解锁；双系统默认不开，锁屏只能用密码，属于预期，不要为了指纹解锁随手打开（见“风险与默认值”）。
+9. **睡眠与唤醒**：以上都没问题再试。先保存手上的东西，短按电源键睡眠，过 1 分钟再按一次唤醒。
+
+目前没有持续温控（见“温控”），不要长时间满载。关机或重新启动后要从 Mac 重新连线引导才能回到 macOS。
 
 ## 补丁要点
 
@@ -408,15 +464,18 @@ SSH ramdisk（安装、删除系统时用）：生成镜像时 dropbear 换成�
 - `kc.hw_model_identifier`：`hw.model` 报 `iPad5,3`。
 - `kc.amfi_map_jit`：MAP_JIT 不再要求 iOS 的 `dynamic-codesigning`。
 - `kc.multiple_jit`：一个进程可以有多个 MAP_JIT 区域（iOS 版 xnu 只许一个，第二次 `mmap(MAP_JIT)` 返回 EINVAL）。.NET 等会建多个 JIT 区域的 macOS 程序因此能启动，例如 osu!lazer 不再报 `Failed to create CoreCLR, HRESULT: 0x8007000E`。
+- `kc.anon_exec`：没用 MAP_JIT 的匿名内存写好代码再 `mprotect` 成可执行，照 macOS 规则能执行（iPadOS 内核里第一次执行就被杀：CODESIGNING，Invalid Page）。LuaJIT 这样做，所以 IINA 一打开视频就退出。只放开带执行权限的匿名内存；文件映射的代码照旧验签。开了强化运行时的程序照 macOS 要有 `com.apple.security.cs.allow-unsigned-executable-memory`（或 `…disable-executable-page-protection`）权限，否则仍会被杀；按缺页所在的 map 判断，不看当前进程。已上机：IINA 能播放；五种签名的小程序与真正的 Mac 结果一致（强化运行时无权限的被杀）。
 - `kc.jit_sharing`：MAP_JIT 区域可以经 `mach_make_memory_entry_64` 共享给别的进程，对方那份映射也保留 JIT 标记，能执行（iOS 版 xnu 一律返回 KERN_INVALID_ARGUMENT，上机用小程序核对过）。macOS 的 OpenGL 着色器编译服务 CVMServer 靠它把编好的代码交给程序；不打这个补丁它每次都失败，第二个要同一着色器的程序还会让它空指针崩溃，正在等它的程序（Grapher）跟着卡死。只放开共享、不保留标记的话，对方一访问就被代码签名检查杀掉（上机见过）。已上机：共享出去的代码能执行，Grapher 和“桌面与屏幕保护程序”面板都正常。只管带 `MAP_MEM_VM_SHARE` 做的内存条目（CVMServer 用的就是它）；不带的做出来没有 JIT 标记，映射后一访问仍会被杀。依赖 `kc.multiple_jit`（否则只有进程里第一个 JIT 区域带标记），会自动选上。共享来的映射不被 fork 出的子进程继承，与 iOS 上普通 JIT 区域相同。`vm_remap` 走同一处，也跟着放开（同 macOS）。
+- `kc.swap_files`：交换文件上限 5 → 32 个（每个 128 MB，640 MB → 4 GB），按需创建，不用不占空间。已上机。
+- `kc.swap_first`：内存紧张时先换出，压缩器到告警线或交换区用尽才叫醒 jetsam（照 macOS）；原来一判定“该换出”就杀进程，交换区用量还是 0。按可用页数触发的 jetsam 不动。已上机：测试程序约 110 MB/s 填内存，原来到 1050 MB 就被杀，现在是 2450 MB；超过约 2 GB 时系统服务仍会先于它被杀。
 - `kc.vm_max_address`：用户地址空间上限 63GB → 256GB（页表本身是 38-bit），`vm_map_exec` 保留表里的 GPU Carveout 384GB → 16GB；照 macOS 内核的同一张保留表和 `MACH_VM_MAX_ADDRESS` 站点改。另把建用户 map 时按内存取上限的那段改成直接取 256GB（macOS 同款）。已上机：开机正常，96GB+64GB 的大映射放得下，jsc 不需要 gigacage 补丁；nano zone 要固定高地址，38-bit 放不下，由 DSC 补丁 `nanozone` 默认不启用（等价 `MallocNanoZone=0`），不再预留也不再打印 abandoned。GPU 是否受影响待验证。
-- `kc.macos_lse_emul`（`patches/lib/lse_emul.S`）：A8X 没有的指令交给内核陷入模拟，包括 LSE、CAS、RCPC2、DIT、FJCVTZS（JSC 的 JIT 运行时生成；系统库里静态的也不改写，换成 FCVTZS 在 |x| ≥ 2³¹ 时饱和，JS 会算错），以及 JIT 运行时生成的 `RETAB`、`BLRAA`、`PAC*`、`AUT*`。JIT 页用户态可写时，内核把指令原地换成原生指令。
+- `kc.macos_lse_emul`（`patches/lib/kernel/lse_emul.S`）：A8X 没有的指令交给内核陷入模拟，包括 LSE、CAS、RCPC2、DIT、FJCVTZS（JSC 的 JIT 运行时生成；系统库里静态的也不改写，换成 FCVTZS 在 |x| ≥ 2³¹ 时饱和，JS 会算错），以及 JIT 运行时生成的 `RETAB`、`BLRAA`、`PAC*`、`AUT*`。JIT 页用户态可写时，内核把指令原地换成原生指令。
 - `kc.kext_collection_type`：已加载 kext 的集合种类报 `Primary`，kernelmanagerd 才会收这些条目。
 - `kc.nand_internal_icon`：内置磁盘取 `Internal.icns`。
 
 用户态（`patches/system/macos12/impl/rootfs`、`patches/device/t7001/macos12/impl/rootfs`）：
 
-- `lse_tramp.py`（DSC 补丁，排在最后）：系统库里 A8X 没有的 LSE/CAS/CASP 原子指令和 FP16 的 `FCMP(E) Hn`、`FMOV Hd,#imm`，原来每条都陷入 `kc.macos_lse_emul`（约 450 ns），这里在构建时换成 `b 跳板`，跳板是原生 LDXR/STXR（LDXP/STXP、FCVT）代码，每次 5–40 ns。只处理基础库、界面、图形、音视频、网络、WebKit/JSC、Swift/SwiftUI（`WHITELIST`），不写死地址：在用户自己的缓存上找指令、做保守活跃性分析选临时寄存器（不够就保存在红区以下的栈上）、把跳板放进不属于任何节的全零区。实际换了多少处以每次构建的日志为准：`lse_tramp 放置：…` 一行分别给出 LSE/CAS/CASP 与 FP16 的"放下/找到"，并列出没放下最多的镜像；同样的数字写进 `macos-userland.json` 的 `dsc.patch_reports.lse_tramp`，任一类放下率低于 95% 时构建日志会警告（没放下的指令仍走内核模拟）。同形状的跳板除回跳外逐字相同。验证工具 `tools/lse_tramp/`：`gen.py` 生成每种形状的测试并核对构建结果与计划逐字一致；`lse_check` 对照真指令（Apple Silicon Mac）或内核模拟（A8X）比较全部寄存器、NZCV、内存，并做多线程计数/加锁/CASP 双计数；`fp16_check` 另比较 v0–v31 与 FPSR。上机实测：内核模拟占用的 CPU 时间，空闲 49% → 0.6%，打开 App 时 26% → 0.4%，网页 25% → 0.2%；`pthread_mutex` 加解锁 900 → 81 ns，`CFRetain/Release` 约 1000 → 169 ns，信号量 920 → 55 ns；控制中心 74% → 41%（单核占用）。App 自己的二进制不在缓存里，仍由内核模拟。
+- `lse_tramp.py`（DSC 补丁，排在最后）：系统库里 A8X 没有的 LSE/CAS/CASP 原子指令和 FP16 的 `FCMP(E) Hn`、`FMOV Hd,#imm`，原来每条都陷入 `kc.macos_lse_emul`（约 450 ns），这里在构建时换成 `b 跳板`，跳板是原生 LDXR/STXR（LDXP/STXP、FCVT）代码，每次 5–40 ns。只处理基础库、界面、图形、音视频、网络、WebKit/JSC、Swift/SwiftUI、地图（VectorKit、GeoServices、UIKitCore）、符号化（CoreSymbolication）、音频驱动等（`WHITELIST`），不写死地址：在用户自己的缓存上找指令、做保守活跃性分析选临时寄存器（不够就保存在红区以下的栈上）、把跳板放进不属于任何节的全零区（大空闲区放不下的，再用 32 字节以上的对齐空隙）。实际换了多少处以每次构建的日志为准：`lse_tramp 放置：…` 一行分别给出 LSE/CAS/CASP 与 FP16 的"放下/找到"，并列出没放下最多的镜像；同样的数字写进 `macos-userland.json` 的 `dsc.patch_reports.lse_tramp`，任一类放下率低于 95% 时构建日志会警告（没放下的指令仍走内核模拟）。同形状的跳板除回跳外逐字相同。验证工具 `tools/lse_tramp/`：`gen.py` 生成每种形状的测试并核对构建结果与计划逐字一致；`lse_check` 对照真指令（Apple Silicon Mac）或内核模拟（A8X）比较全部寄存器、NZCV、内存，并做多线程计数/加锁/CASP 双计数；`fp16_check` 另比较 v0–v31 与 FPSR。上机实测：内核模拟占用的 CPU 时间，空闲 49% → 0.6%，打开 App 时 26% → 0.4%，网页 25% → 0.2%；`pthread_mutex` 加解锁 900 → 81 ns，`CFRetain/Release` 约 1000 → 169 ns，信号量 920 → 55 ns；控制中心 74% → 41%（单核占用）。App 自己的二进制不在缓存里，仍由内核模拟。
 - `kernelmanagerd.py`：只留 bundle id → 路径的查询，与 iPadOS 的 driverkitd 并存；`IOStorageFamily.kext` 的资源保留在系统卷里。
 - `akd_identity.py`：akd 对 Apple ID 服务器报 `J81AP`（弱依赖 dylib，配置在 `/private/var/db/refract-akd-identity.plist`）。
 - `apsd.py`：给 apsd 插弱依赖 `refract-apsid.dylib`（见"iPad 激活栈"）。

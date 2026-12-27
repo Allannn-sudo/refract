@@ -8,7 +8,7 @@ IM4M、系统与分区记录、donor 快照、原版 LLB 都只在 state/ 里有
 - 包里第一项是清单（每个文件的大小、sha256）。写完重读整个包逐项核对，对得上才改成正式文件名。
 - 内容和最近一个完好的包相同就不再打包。
 - 保留最近 KEEP 个；最近一个带 donor 快照的包即使更旧也留着。
-- 写之前备份失败就停下（BackupError → 退出），写完之后失败只警告。
+- 备份失败只警告，不拦写设备。
 """
 import hashlib
 import io
@@ -38,20 +38,19 @@ class BackupError(RuntimeError):
 
 
 def before():
-    """第一次写设备之前调用；同一进程里再调用不重复备份。失败就停下，不让写入开始。"""
+    """第一次写设备之前调用；同一进程里再调用不重复备份。失败只警告：原来的 state/ 还在。"""
     global _started
     if _started:
         return
     try:
         _backup("before")
     except (BackupError, OSError, tarfile.TarError) as exc:
-        log.die(f"写设备之前备份 state/ 失败，已停下，设备没有改动：{exc}\n"
-                f"备份目录 {backup_dir()}，可用环境变量 {DIR_ENV} 改到别处")
+        log.warn(f"写设备之前备份 state/ 失败，继续写设备：{exc}（备份目录 {backup_dir()}，可用 {DIR_ENV} 改到别处）")
     _started = True
 
 
 def after():
-    """写设备成功、记录也更新之后调用；这次运行没写过设备就什么都不做。失败只警告：设备已经写完，停下没有意义。"""
+    """写设备成功、记录也更新之后调用；这次运行没写过设备就什么都不做。失败只警告。"""
     global _started
     if not _started:
         return

@@ -163,10 +163,11 @@ class Session(Base):
         state_backup.after()
         self.assertEqual(len(state_backup.backups(self.dest)), 2)
 
-    def test_failure_before_write_stops(self):
+    def test_failure_before_write_only_warns(self):
         with mock.patch.object(state_backup, "create", side_effect=PermissionError("拒绝访问")), \
-                mock.patch("sys.stderr"), self.assertRaises(log.Die):
+                mock.patch.object(log, "warn") as warn:
             state_backup.before()
+        warn.assert_called_once()
 
     def test_failure_after_write_only_warns(self):
         state_backup.before()

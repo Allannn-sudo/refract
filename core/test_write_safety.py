@@ -10,11 +10,11 @@ from unittest import mock
 os.environ["REFRACT_DEVICE"] = "n56"   # core 模块导入时就绑定设备，必须在导入前固定
 
 try:
-    from core import flow as flowmod, llb, slots, slots_device, state_backup
+    from core import flow as flowmod, slots, slots_device, state_backup
     from core.ramdisk import Ramdisk
     IMPORT_ERROR = None
 except (ImportError, OSError, TypeError) as exc:      # Windows：没有 fcntl，ctypes 也找不到 libc
-    flowmod = llb = slots = slots_device = state_backup = Ramdisk = None
+    flowmod = slots = slots_device = state_backup = Ramdisk = None
     IMPORT_ERROR = exc
 
 SKIP = unittest.skipIf(IMPORT_ERROR is not None, f"本机无法导入 core.flow / core.slots_device：{IMPORT_ERROR}")
@@ -113,7 +113,7 @@ class RootfsMarkNotInstalledTests(unittest.TestCase):
         self.work = tempfile.mkdtemp(prefix="rootfs-test-")
         self.addCleanup(shutil.rmtree, self.work, True)
         self.events = []
-        ctx = SimpleNamespace(dry_run=False, slot={"id": "macos12-1"}, t={"mounts": {"system_b": 6, "native": 1}},
+        ctx = SimpleNamespace(slot={"id": "macos12-1"}, t={"mounts": {"system_b": 6, "native": 1}},
                               hook=lambda *a: None, close_source_mounts=lambda: None,
                               wk=lambda name: os.path.join(self.work, name), installation=mock.Mock())
         rd = Ramdisk.__new__(Ramdisk)
@@ -129,13 +129,14 @@ class RootfsMarkNotInstalledTests(unittest.TestCase):
                                     side_effect=lambda: self.events.append("ramdisk")),
                   mock.patch.object(state_backup, "before", side_effect=lambda: self.events.append("backup")),
                   mock.patch.object(slots, "mutate", side_effect=lambda path, fn: self.events.append("mark")),
+                  mock.patch("core.slots_cli._state", return_value={"systems": {"macos12-1": {"installed": True}}}),
                   mock.patch("core.slots_cli.state_path", return_value="volumes.json")):
             p.start()
             self.addCleanup(p.stop)
 
     def flow(self, patch):
         flow = flowmod.Flow.__new__(flowmod.Flow)
-        flow.ctx, flow.sel, flow.rd, flow.allow_manual = self.ctx, {"rootfs": [patch]}, self.ctx.ssh, False
+        flow.ctx, flow.sel, flow.rd = self.ctx, {"rootfs": [patch]}, self.ctx.ssh
         return flow
 
     def test_failure_before_any_write_keeps_system_installed(self):
@@ -162,21 +163,6 @@ class RootfsMarkNotInstalledTests(unittest.TestCase):
     def test_state_backed_up_between_ramdisk_and_first_write(self):
         self.flow(FakeStream(self.events)).rootfs()
         self.assertEqual(self.events[:2], ["ramdisk", "backup"])
-
-    def test_backup_failure_stops_every_writing_stage(self):
-        state_backup.before.side_effect = flowmod.log.Die(1)
-        for stage in ("volumes", "rootfs", "patch_rootfs"):
-            with self.subTest(stage), self.assertRaises(flowmod.log.Die):
-                getattr(self.flow(FakeStream(self.events)), stage)()
-        self.assertEqual(set(self.events), {"ramdisk"})
-        self.assertTrue(os.path.exists(self.old_marker))
-
-    def test_backup_failure_stops_llb_write(self):
-        state_backup.before.side_effect = flowmod.log.Die(1)
-        rd = mock.Mock()
-        with self.assertRaises(flowmod.log.Die):
-            llb.Llb(self.ctx, rd)._write(b"img4", "illb")
-        self.assertEqual(rd.mock_calls, [])
 
     def test_read_only_or_other_slice_mount_does_not_mark(self):
         hook = mock.Mock()

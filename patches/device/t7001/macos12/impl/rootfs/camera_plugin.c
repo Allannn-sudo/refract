@@ -113,8 +113,12 @@ static void frame(xpc_object_t m)
     if (!pb) return;
     UInt64 host = xpc_dictionary_get_uint64(m, "host");
     if (host == 0) host = mach_absolute_time();
-    CMSampleTimingInfo t = {CMTimeMakeWithSeconds(1 / v->rate, 1000000), CMClockMakeHostTimeFromSystemUnits(host), kCMTimeInvalid};
-    CMIOStreamClockPostTimingEvent(t.presentationTimeStamp, host, true, v->clock);
+    // CMIO 写影片时拿样本的时间刻度当轨道刻度，累计时长超过 INT32_MAX - 60 × 刻度就停录（QuickTime 报 -11813）。
+    // 主机时间的刻度是 1e9，录一两秒就到顶；换成 90000，能录 6 个多小时。时钟事件仍用原精度
+    CMTime now = CMClockMakeHostTimeFromSystemUnits(host);
+    CMSampleTimingInfo t = {CMTimeMakeWithSeconds(1 / v->rate, 90000),
+                            CMTimeConvertScale(now, 90000, kCMTimeRoundingMethod_RoundHalfAwayFromZero), kCMTimeInvalid};
+    CMIOStreamClockPostTimingEvent(now, host, true, v->clock);
     CMVideoFormatDescriptionRef fd = 0;
     CMVideoFormatDescriptionCreateForImageBuffer(0, pb, &fd);
     CMSampleBufferRef sb = 0;
@@ -461,11 +465,13 @@ static ULONG AddRef(void *self) { return ++refs; }
 static ULONG Release(void *self) { return refs ? --refs : 0; }
 
 // ---- 初始化 ----
+void KeepCaptureControlsAfterTap(CFStringRef app);    // capture_controls.c
 static OSStatus Initialize(CMIOHardwarePlugInRef self) { return kCMIOHardwareIllegalOperationError; }
 
 static OSStatus InitializeWithObjectID(CMIOHardwarePlugInRef self, CMIOObjectID obj)
 {
     pluginID = obj;
+    KeepCaptureControlsAfterTap(CFSTR("com.apple.QuickTimePlayerX"));
     plugIn = self;
     logger = os_log_create("com.apple.cmio.DAL.AppleH6CameraInterface", "plugin");
     q = dispatch_queue_create("AppleH6CameraInterface", 0);
