@@ -99,8 +99,11 @@ def ensure_slot_volumes(ctx, rd):
     volumes = apfs.volumes()
     validate_slot_volume_names(ctx, volumes)
     present = {v[0] for v in volumes}
+    single = ctx.t.get("volumes", {}).get("single_volume")
     for index, kind in ((slot["system"], "Sys"), (slot["data"], "Data")):
         if index in present:
+            continue
+        if kind == "Data" and single:
             continue
         encrypted = kind == "Data" and ctx.t.get("data_protection") == "encrypted"
         if encrypted:
