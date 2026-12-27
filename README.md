@@ -63,6 +63,12 @@ source .venv/bin/activate
 
 已有源码、仅修复 Intel / ARM 工具架构时，使用 `tools/bootstrap.sh --host-only`。可运行 `python tools/doctor.py --target n56-ios15` 检查宿主环境。使用 sudo 时请显式指定 `.venv/bin/python`，避免退回系统 Python。
 
+Linux（Ubuntu / Debian）上还需先装系统包：
+
+```sh
+sudo apt install libssl-dev p7zip-full libusb-1.0-0-dev usbmuxd libimobiledevice-utils usbutils libattr1-dev libbz2-dev zlib1g-dev clang lld cmake pkg-config
+```
+
 Python 依赖不入库：`tools/bin/pydeps/` 由 `tools/setup.py` 按当前系统、CPU 和 Python ABI 现场安装并校验（macOS 装 `libcapstone.dylib`，Linux 装 `libcapstone.so`），换机器或换 Python 后重新运行即可。只需重装依赖时可执行 `python3 tools/setup.py --deps-only`。
 
 `tools/setup.py` 会生成 `donors/`（checkra1n 用户态、apfs 工具等）并从源码构建 gaster；之后缺的 donor 和 IPSW 派生输入由 `refract.py init` 补齐（`all` 会自动先跑）。首次构建需设备处于 DFU，用于解密 iBSS、iBEC。
@@ -71,7 +77,7 @@ Python 依赖不入库：`tools/bin/pydeps/` 由 `tools/setup.py` 按当前系�
 
 ### 2. 下载 IPSW
 
-`refract.py init`（`all` 会自动先跑）和构建用到 `ipsw/` 里没有的 IPSW 时，会先问一句，同意后从 Apple 官方地址下载（网页界面里弹窗问；脚本等没处可问的场合要设 `REFRACT_DOWNLOAD_IPSW=1`），核对 sha256 之后才放进 `ipsw/`；中断后重跑会接着下（没下完的是 `.part`）。每个文件 3～14 GB，请先留好空间。
+`refract.py init`（`all` 会自动先跑）和构建用到 `ipsw/` 里没有的 IPSW 时，会先问一句，同意后从 Apple 官方地址下载（网页界面里弹窗问；脚本等没处可问的场合要设 `REFRACT_DOWNLOAD_IPSW=1`），核对 sha256 之后才放进 `ipsw/`；中断后重跑会接着下（没下完的是 `.part`）。每个文件 3～14 GB，中间文件也占空间，请先留足余量。
 
 也可以按设备文档的清单自己下载，文件名不变，放入 `ipsw/`；已有的文件不会被覆盖。地址和 sha256 见 [ports/ipsw_sources.py](ports/ipsw_sources.py)。首次需要 rootfs 时，流程会把 DMG 提取到 `ipsw/cache/`，之后直接复用。
 

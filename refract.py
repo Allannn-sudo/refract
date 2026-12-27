@@ -349,6 +349,9 @@ def main(argv=None):
         from core.slots_cli import main as slots_main
         return slots_main(argv[1:])
     args = build_parser().parse_args(argv)
+    if args.stage in ("init", "all"):
+        from core.host_deps import check_linux
+        check_linux()
     ctx, selection, flow = make_flow(args)
 
     if args.stage == "list":
