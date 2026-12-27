@@ -13,12 +13,13 @@ from patches.device.s5l8960x.ios15.rootfs.motion import build_locationd
 from patches.device.s5l8960x.ios15.rootfs.wifi_firmware import build_loader
 from patches.system.ios15.rootfs.activation_legacy_sep import prepare as activation
 from patches.lib.keys.bagkey import build_keybagd
+from patches.shared.impl.rootfs import mount_volumes
 
 
 def deployed(ctx):
     features = ctx.t.get("features", ())
     mobileactivation = activation(ctx)
-    paths = [build_locationd(ctx), build_keybagd(ctx), mobileactivation["binary"], mobileactivation["library"],
+    paths = [build_locationd(ctx), build_keybagd(ctx), *mount_volumes.machos(ctx), mobileactivation["binary"], mobileactivation["library"],
              *agx.machos(ctx, IOS15), *venc.machos(ctx),
              build_backupd(ctx, FIX15), build_installd(ctx, FIX15)]
     if "bluetooth" in features:

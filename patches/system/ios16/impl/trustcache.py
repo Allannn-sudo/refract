@@ -10,6 +10,7 @@ from core import log
 from patches.system.ios16.impl.rootfs.common import source
 from patches.lib.userland import macho_patch
 from patches.lib.keys.bagkey import build_keybagd
+from patches.shared.impl.rootfs import mount_volumes
 
 
 def build(ctx):
@@ -31,7 +32,7 @@ def build(ctx):
     if not (src_image.out / "dyld_cache.cdhashes").exists():
         log.die(f"{src_image.out} 里没有这个系统的签名清单，启动包会缺签名：先对它跑一遍 patch-rootfs")
     lines = [line for listed in sorted(src_image.out.glob("*.cdhashes")) for line in listed.read_text().split()]
-    lines.append(macho_patch.cdhash(build_keybagd(ctx)))
+    lines += [macho_patch.cdhash(path) for path in (build_keybagd(ctx), *mount_volumes.machos(ctx))]
     for line in lines:   # sha256、无约束类别
         key = bytes.fromhex(line)
         entries.setdefault(key, key + bytes([2, 0, 0, 0]))

@@ -10,4 +10,4 @@ class DtBase(Patch):
     note = "原机设备树 + iPhone 13.7 的文件系统节点"
 
     def apply(self, ctx, art=None):
-        return build_native(ctx)
+        return build_native(ctx, volumes=(ctx.t["mounts"]["system_b"], ctx.t["mounts"]["data_b"]))

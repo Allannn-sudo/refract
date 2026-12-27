@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from core import firmware
+from patches.shared.impl.dt.boot_volumes import bind_tree
 from patches.shared.impl.model import device_model, hw
 from patches.lib.devicetree import add_prop, collect_phandles, find_node_by_path, find_top_node, load_jsonc, remove_prop
 
@@ -96,20 +97,21 @@ def port_filesystems(tree: dict, donor_path, baseband_volume=True, renumber=Fals
             fstab.remove(entry)
 
 
-def build_native(ctx, donor=None, renumber=False):
-    """13–16 的 dt.base：原机设备树 + donor（省略时是用户态那台 iPhone）的文件系统节点。返回产物路径。"""
+def build_native(ctx, donor=None, renumber=False, volumes=None):
+    """13–16 的 dt.base：原机设备树 + donor（省略时是用户态那台 iPhone）的文件系统节点。返回产物路径。
+    volumes：(System, Data) 卷号，直接写进卷表；14 起由 dt.boot_volumes 写。"""
     base = ctx.native_firmware("DeviceTree.jsonc")
     if donor is None:
         phone = ctx.t["userland"]
         donor = firmware.get(f"{phone}-{ctx.t['source_profiles'][phone]['build']}/DeviceTree.jsonc")
     output = Path(ctx.wk("DeviceTree.raw"))
     patch_native(Path(base), Path(donor), Path(ctx.wk("DeviceTree.jsonc")), output, ctx.tool("devicetree-repack"),
-                 model=device_model(ctx), baseband_volume=bool(ctx.t["slices"].get("baseband")), renumber=renumber)
+                 model=device_model(ctx), baseband_volume=bool(ctx.t["slices"].get("baseband")), renumber=renumber, volumes=volumes)
     return str(output)
 
 
 def patch_native(base_path, donor_path, out_json, out_binary, repack,
-                 model="N56", baseband_volume=True, renumber=False):
+                 model="N56", baseband_volume=True, renumber=False, volumes=None):
     tree = load_jsonc(base_path)
     root = tree["device-tree"]
 
@@ -145,6 +147,8 @@ def patch_native(base_path, donor_path, out_json, out_binary, repack,
 
     # 2. Port /filesystems (DT fstab) + /osenvironments from N66AP iOS 13
     port_filesystems(tree, donor_path, baseband_volume, renumber)
+    if volumes:
+        bind_tree(tree, *volumes)
     root = tree["device-tree"]
 
     # 3. Patch /arm-io/sep/iop-sep-nub

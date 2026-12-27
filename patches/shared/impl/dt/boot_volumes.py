@@ -1,4 +1,4 @@
-"""Bind System/Data fstab entries to explicit N56 APFS slices."""
+"""设备树卷表的 System/Data 写明卷号（vol.fs_spec）：14 起内核照它挂（kc.boot_volumes），13 是 mount 自己读（rootfs.mount_volumes）。"""
 from patches.lib.devicetree import add_prop, find_node_by_path
 
 

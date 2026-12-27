@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from core.trustcache import TrustCache
-from patches.shared.impl.rootfs import checkra1n
+from patches.shared.impl.rootfs import checkra1n, mount_volumes
 from patches.device.t7000.impl.rootfs import launchd_cache
 from patches.device.t7000.ios14.impl.rootfs.thermal.build import prepare as prepare_thermal
 from patches.device.t7000.ios14.rootfs import baseband_product, motion_platform
@@ -19,7 +19,7 @@ def build(ctx):
     # all 流程里前面的阶段收尾会卸载源镜像，缓存下来的路径都在挂载点下：先挂回去
     ctx.mount_userland()
     ctx.mount_rootfs("j96")
-    paths = [build_keybagd(ctx), *a8_parts.machos(ctx)]
+    paths = [build_keybagd(ctx), *mount_volumes.machos(ctx), *a8_parts.machos(ctx)]
     typed, edits = {}, []
     if "rootfs.thermal_platform" in chosen:
         paths += prepare_thermal(ctx).values()

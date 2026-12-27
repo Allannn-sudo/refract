@@ -30,13 +30,15 @@ def deployed(ctx):
 
     from patches.device.s5l8960x.ios13.rootfs.agx import machos as agx_machos
     from patches.lib.keys.bagkey import build_keybagd
+    from patches.shared.impl.rootfs import mount_volumes
     from patches.device.s5l8960x.ios13.rootfs.motion_replies import build_locationd
     from patches.device.s5l8960x.ios13.rootfs.venc import machos as venc_machos
 
     apfs14 = ctx.donor("apfs14")
     paths = [os.path.join(apfs14, "sbin/fsck"),
              *_machos(os.path.join(apfs14, "System/Library/Filesystems/apfs.fs")),
-             build_installd(ctx), build_backupd(ctx), build_locationd(ctx), build_keybagd(ctx), *agx_machos(ctx), *venc_machos(ctx)]
+             build_installd(ctx), build_backupd(ctx), build_locationd(ctx), build_keybagd(ctx), *mount_volumes.machos(ctx),
+             *agx_machos(ctx), *venc_machos(ctx)]
     if "bluetooth" in ctx.t.get("features", ()):
         if not ctx.donor_dir:
             log.die("蓝牙程序取自 donor 快照，还没有快照：先跑 volumes（会自动抓）")

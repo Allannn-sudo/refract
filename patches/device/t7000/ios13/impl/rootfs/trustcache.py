@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 from core.trustcache import TrustCache
-from patches.shared.impl.rootfs import checkra1n
+from patches.shared.impl.rootfs import checkra1n, mount_volumes
 from patches.device.t7000.impl.rootfs import launchd_cache
 from patches.system.ios13.impl.rootfs.bluetoothd import build_bluetoothd
 from patches.device.t7000.ios13.impl.rootfs.thermal.build import prepare as prepare_thermal
@@ -21,7 +21,7 @@ def build(ctx):
     chosen = {patch.id for patch in select(ctx.t)["rootfs"]}
     apfs14 = Path(ctx.donor("apfs14"))                                  # rootfs.finish 换进去的 iOS 14 fsck
     paths = [os.fspath(p) for p in sorted(apfs14.rglob("*")) if p.is_file() and not p.is_symlink() and is_macho(p)]
-    paths += [build_installd(ctx), build_backupd(ctx), build_keybagd(ctx), *a8_parts.machos(ctx)]
+    paths += [build_installd(ctx), build_backupd(ctx), build_keybagd(ctx), *mount_volumes.machos(ctx), *a8_parts.machos(ctx)]
     if "rootfs.thermal_platform" in chosen:
         paths.append(prepare_thermal(ctx)["daemon"])
     if "rootfs.bluetooth_userland" in chosen:

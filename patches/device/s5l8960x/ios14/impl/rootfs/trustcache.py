@@ -14,11 +14,12 @@ from patches.device.s5l8960x.ios14.rootfs.motion import build_locationd
 from patches.system.ios14.impl.rootfs import checkra1n
 from patches.lib.jailbreak.cydia import machos as cydia_machos
 from patches.lib.keys.bagkey import build_keybagd
+from patches.shared.impl.rootfs import mount_volumes
 
 
 def deployed(ctx):
     features = ctx.t.get("features", ())
-    paths = [build_locationd(ctx), build_keybagd(ctx), *agx.machos(ctx, IOS14), *venc.machos(ctx),
+    paths = [build_locationd(ctx), build_keybagd(ctx), *mount_volumes.machos(ctx), *agx.machos(ctx, IOS14), *venc.machos(ctx),
              build_backupd(ctx, FIX14), build_installd(ctx, FIX14)]
     if "bluetooth" in features:
         if not ctx.donor_dir:

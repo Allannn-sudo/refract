@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """A7 的 iOS 13 DeviceTree：原机 12.5.8 的设备树 + iOS 13 必需的 /chosen 属性 + J97 13.7 的 /filesystems。
 
-iOS 12 的 A7 设备树没有 /filesystems 与 /osenvironments（根卷靠 boot-args），iOS 13 内核按 fstab 的 role 找卷，
+iOS 12 的 A7 设备树没有 /filesystems 与 /osenvironments（根卷靠 boot-args），iOS 13 的 mount 按这张卷表找卷，
 所以从 J97（iPad mini 4 蜂窝版）搬过来，System/Data 的 role 与新系统卷的超级块对齐；设备没有单独的基带卷时去掉 Baseband-Data。
 """
 from core.patch import Patch
@@ -37,6 +37,7 @@ class DtBase(Patch):
     def apply(self, ctx, art=None):
         import json
         # 卷表搬运与 role 改写沿用 A8 的实现（System=1、Data=64，Baseband-Data 看设备有没有这个卷）
+        from patches.shared.impl.dt.boot_volumes import bind_tree
         from patches.shared.impl.dt.dt_patch import port_filesystems
         tree = load_jsonc(ctx.donor("j72_dt"))
         root = tree["device-tree"]
@@ -44,6 +45,7 @@ class DtBase(Patch):
         for name, value, length, disp in CHOSEN:
             add_prop(chosen, name, value, length, disp)
         port_filesystems(tree, ctx.donor("j97_dt"), bool(ctx.t["slices"].get("baseband")))
+        bind_tree(tree, ctx.t["mounts"]["system_b"], ctx.t["mounts"]["data_b"])
         sep_nub = find_node_by_path(tree["device-tree"], ["arm-io", "sep", "iop-sep-nub"])
         if sep_nub is not None:
             add_prop(sep_nub, "rom-panic-bytes", 0, 4, 1)

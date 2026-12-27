@@ -121,6 +121,8 @@ python3 refract.py all --system new:15 --slices 6/7 --jailbreak-mode rootful
 
 不用 role 判断：`newfs_apfs` 建卷检查角色唯一，但 `set_roles` 直接改超级块绕过了检查。
 
+每套系统的 System / Data 都带同样的 role，开机挂哪个由设备树卷表的 `vol.fs_spec` 定：14 起内核照它给卷（`kc.boot_volumes`），`mount` 自己按 role 又查一遍 Data，查到两个就退出、开机 panic，由 `rootfs.mount_volumes` 改掉；13 的内核不读卷表，`mount`、`umount` 改成直接用 `vol.fs_spec`。改法离线模拟过，没上机。以前装的系统要重跑 `patch-rootfs` 和 `build` 才有。
+
 删卷用 ramdisk 自带的 `/sbin/apfs_deletefs`，输出 `Successfully deleted fs` 且容器里已没有该卷才算成功。在 Mac 上用同格式的 APFS 容器验证过：删掉中间的卷，其他卷号不变，删掉的号留下空槽。新建卷用 `newfs_apfs -o fsindex` 指定号码，复用空槽还没在设备上跑过。
 
 ## 未在设备上验证
