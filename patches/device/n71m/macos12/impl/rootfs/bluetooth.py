@@ -84,7 +84,17 @@ def build(ctx):
         ios_binary.replace_cstring(dst_bt, old, new)
     with CacheIndex(mac / MAC_CACHE) as target:
         real = set(target.images)
-        mapping = {p: ios_binary.mac_path(p, real, set()) for p in ios_binary.loads(dst_bt)}
+        def _mac_path(p):
+            if p in real:
+                return p
+            d, n = p.rsplit("/", 1)
+            if d.endswith(".framework"):
+                for v in "AC":
+                    cand = f"{d}/Versions/{v}/{n}"
+                    if cand in real:
+                        return cand
+            raise ValueError(f"macOS 没有 {p} 的对应库")
+        mapping = {p: _mac_path(p) for p in ios_binary.loads(dst_bt)}
     ios_binary.retarget(dst_bt, mapping)
     dst_bt.chmod(0o755)
     hashes = [ios_binary.sign(dst_bt, entitlements)]

@@ -119,6 +119,18 @@ def _cdhash_sha256(path):
     return m.group(1)
 
 
+def _mac_path(path, target, own):
+    if path in own or path in target:
+        return path
+    directory, name = path.rsplit("/", 1)
+    if directory.endswith(".framework"):
+        for version in "AC":
+            candidate = f"{directory}/Versions/{version}/{name}"
+            if candidate in target:
+                return candidate
+    raise ValueError(f"macOS 没有 {path} 的对应库")
+
+
 def build(ctx):
     """返回 (覆盖层根目录, cdhash 列表)；已生成且版本一致则复用。"""
     work = work_dir(ctx)
@@ -173,18 +185,19 @@ def build(ctx):
         if H6ISP not in source.images:
             raise ValueError(f"原机 iOS DSC 缺少 {H6ISP}")
         own, real = {H6ISP}, set(target.images)
-        mapping = {dep: ios_binary.mac_path(dep, real, own)
+        mapping = {dep: _mac_path(dep, real, own)
                    for dep in (l["path"] for l in source.images[H6ISP].loads)}
         for dep, path in mapping.items():
             if dep not in real and dep not in own:
                 target.images[dep] = target.images[path]
         extracted = derive.extract(ios / IOS_CACHE, tool, H6ISP, work / "extracted")
-        derive.build_one(H6ISP, extracted, work / "libraries", work, source, target,
-                         derive.Resolver(source), nearest_export=True, skip_sections=H6ISP_SKIP)
+        entry = derive.build_one(H6ISP, extracted, work / "libraries", work, source, target,
+                                 derive.Resolver(source), nearest_export=True, skip_sections=H6ISP_SKIP)
         binary = root / H6ISP.lstrip("/")
         binary.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(work / "libraries" / H6ISP.lstrip("/"), binary)
-        ios_binary.retarget(binary, {**mapping, H6ISP: H6ISP})
+        moved = {p: p for p in entry["runtime"].get("moved_to", ())}
+        ios_binary.retarget(binary, {**moved, **mapping, H6ISP: H6ISP})
         binary.chmod(0o755)
         hashes.append(ios_binary.sign(binary))
 

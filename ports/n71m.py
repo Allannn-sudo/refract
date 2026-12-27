@@ -44,7 +44,6 @@ PORTS = {
         "bases": {"dt": "dt.n71m_base", "kc": "kc.n71m_clean"},
         "patches": ["rootfs.set_roles"],
         "xnu_sites": "patches.device.n71m.macos12.xnu_sites",
-        "kc_sites": "patches.device.n71m.macos12.kc_sites",
         # 显卡用户态增量包(display_overlay 产出)的 cdhash 并入 boot TrustCache。
         # macos_extras 仅被 core/trustcache.py 的 build() 消费(全仓确认），只影响 boot TC、不触发安装；
         # 增量包文件本身的落盘走探路脚本(approach b)。缺这条时 AGXMetalA9 等二进制 cdhash 不在 TC 里。
@@ -62,7 +61,8 @@ PORTS = {
                          "patches.device.n71m.macos12.impl.rootfs.camera",
                          "patches.device.n71m.macos12.impl.rootfs.bluetooth",
                          "patches.device.n71m.macos12.impl.rootfs.touch_3dtouch",
-                         "patches.device.n71m.macos12.impl.rootfs.agx_nullfix"],
+                         "patches.device.n71m.macos12.impl.rootfs.agx_nullfix",
+                         "patches.device.n71m.macos12.impl.rootfs.gl_renderer"],
         # SEP 在 n71m ramdisk 中加载会挂死设备，先允许未加密 Data 作为 bring-up 回退
         "data_protection_modes": ["encrypted", "none"],
         "features": ["macos"],
