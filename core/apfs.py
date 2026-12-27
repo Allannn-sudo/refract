@@ -221,10 +221,11 @@ class Apfs:
         if index > limit:
             log.die(f"APFS 容器没有 s{index} 槽位（上限 s{limit}）")
         protection = " -P" if encrypted else ""
-        # 槽位 0（s1）建出来自动是 System 角色，容器里已有别的 System 卷（装好的系统）时 newfs_apfs
-        # 按角色唯一报 EEXIST：先把它们的 role 临时清 0，建完写回（J81 实测）
-        others = {v[0]: struct.unpack_from("<H", v[2], ROLE_OFF)[0] for v in volumes} if index == 1 else {}
-        others = {n: role for n, role in others.items() if role == 1}
+        # 槽位 0（s1）建出来自动是 System 角色，槽位 1（s2）自动是 Data；容器里已有别的同角色卷（装好的系统）时
+        # newfs_apfs 按角色唯一报 EEXIST：先把它们的 role 临时清 0，建完写回（J81 实测）
+        forced = {1: 1, 2: 0x40}.get(index)
+        others = {v[0]: struct.unpack_from("<H", v[2], ROLE_OFF)[0] for v in volumes} if forced else {}
+        others = {n: role for n, role in others.items() if role == forced}
         if others:
             self.update_superblocks({n: {"role": 0} for n in others}, write=True)
         log.log(f"追加 {name} → s{index}")

@@ -30,6 +30,21 @@ class RootReadTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
+    def test_own_file_without_read_permission(self):
+        """改写层里照原样是 0111 的 visudo：不在任何 dmg 里，也要读得出来，权限不变。"""
+        own = Path(tempfile.mkdtemp()).resolve() / "visudo"
+        own.write_bytes(b"tool")
+        own.chmod(0o111)
+        with mock.patch.object(rootread, "_mounted_image", return_value=None):
+            out = io.BytesIO()
+            with tarfile.open(fileobj=out, mode="w") as archive:
+                rootread.add_to_tar(archive, own.parent, "visudo", 0, 0)
+        out.seek(0)
+        with tarfile.open(fileobj=out) as archive:
+            info = archive.getmember("visudo")
+            self.assertEqual((info.mode, info.uid, archive.extractfile(info).read()), (0o111, 0, b"tool"))
+        self.assertEqual(own.stat().st_mode & 0o7777, 0o111)
+
     def test_walk_lists_closed_directories(self):
         tar, compressed = decmpfs.split_tree(self.root)
         self.assertEqual(set(tar), {".", "etc", "etc/open", "etc/secret", "closed", "closed/sub", "closed/sub/inner"})
