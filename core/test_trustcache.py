@@ -1,12 +1,67 @@
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
 
 from core.trustcache import TrustCache
+
+
+def table(version, rows):
+    size = {1: 2, 2: 4}[version]
+    return (struct.pack("<I", version) + bytes(16) + struct.pack("<I", len(rows))
+            + b"".join(bytes([h]) * 20 + bytes([kind]).ljust(size, b"\0") for h, kind in rows))
+
+
+class KeepDeployedTests(unittest.TestCase):
+    """改了代码还没 patch-rootfs 就 build：设备上的旧文件要继续被信任，否则进不了系统。"""
+
+    def setUp(self):
+        from core import flow as flowmod
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        (self.tmp / ".checkpoints").mkdir()
+        self.marker = self.tmp / ".checkpoints/rootfs.x"
+        (self.tmp / "boot_TC.img4").write_bytes(table(1, [(3, 2)]))       # 上一份启动包信任 3
+        self.raw = self.tmp / "new.raw"
+        self.raw.write_bytes(table(1, [(5, 2)]))
+        self.patch = mock.Mock(id="rootfs.x", role="overlay", settings=None, checkpoint_version="v1", resumable=True)
+        self.flow = flowmod.Flow.__new__(flowmod.Flow)
+        self.flow.ctx = mock.Mock(wk=lambda name: str(self.tmp / name), t={})
+        self.flow.sel = {"rootfs": [self.patch]}
+        for p in (mock.patch.object(flowmod, "run", side_effect=lambda argv: shutil.copy(argv[2], argv[4])),
+                  mock.patch("core.patch.code_digest", side_effect=lambda p, tools=True: "now" if tools else "notools")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def trusted(self):
+        return Path(self.flow._keep_deployed(str(self.raw))).read_bytes()
+
+    def test_old_entries_kept_new_wins(self):
+        for version in (1, 2):
+            merged, kept = TrustCache.keep(table(version, [(2, 2), (5, 2)]), table(version, [(2, 1), (3, 2), (9, 1)]))
+            self.assertEqual((merged, kept), (table(version, [(2, 2), (3, 2), (5, 2), (9, 1)]), 2))
+
+    def test_kept_until_patch_rootfs_catches_up(self):
+        both = table(1, [(3, 2), (5, 2)])
+        self.assertEqual(self.trusted(), both)                            # 没跑过
+        self.marker.write_text("v1|code=old")
+        self.assertEqual(self.trusted(), both)
+        self.flow._run_patches(["overlay"])
+        self.patch.apply.assert_called_once()
+        self.assertEqual(self.trusted(), table(1, [(5, 2)]))
+
+    def test_skipped_old_checkpoint_still_counts_as_old(self):
+        for old in ("v1", "v1|code=notools"):
+            self.marker.write_text(old)
+            for _ in range(2):
+                self.flow._run_patches(["overlay"])
+                self.assertEqual(self.trusted(), table(1, [(3, 2), (5, 2)]), old)
+        self.patch.apply.assert_not_called()
 
 
 class CdhashTests(unittest.TestCase):

@@ -66,9 +66,9 @@ exec /binpack/usr/sbin/dropbear -F -E @SSH_FLAGS@-p 127.0.0.1:44 -S /binpack/bin
 """
 
 
-def build_helper(name, helper, min_version, entitlements=None):
-    """编译 tools/<name>.c 并 ad-hoc 签名。"""
-    build_macho(Path(REPO) / f"tools/{name}.c", helper, min_version=min_version, optimize="-Os")
+def build_helper(source, helper, min_version, entitlements=None):
+    """编译 source（相对仓库，写全路径才会算进补丁指纹）并 ad-hoc 签名。"""
+    build_macho(Path(REPO) / source, helper, min_version=min_version, optimize="-Os")
     macho_patch.sign(helper, *macho_patch.SHA1_SHA256, *macho_patch.PAGE_4K,
                      entitlements=entitlements and Path(REPO) / entitlements)
 
@@ -121,8 +121,8 @@ def prepare(ctx, cydia, loader_icon="", min_version="14.0"):
                       .replace("@SSH_FLAGS@", "-s " if ssh_access.usb_only(ctx) else ""))
     script.chmod(0o755)
     install_ssh_key(root, assets)
-    for helper in ("refract-bootarg", "refract-show-apps"):
-        build_helper(helper, root / "binpack/usr/bin" / helper, min_version)
+    for source in ("tools/refract-bootarg.c", "tools/refract-show-apps.c"):
+        build_helper(source, root / "binpack/usr/bin" / Path(source).stem, min_version)
     daemon = {
         "Label": LABEL,
         "ProgramArguments": ["/binpack/bin/bash", "--noprofile", "--norc", "/binpack/refract-init.sh"],

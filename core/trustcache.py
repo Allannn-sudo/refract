@@ -80,6 +80,20 @@ class TrustCache:
         return header + struct.pack("<I", len(entries)) + b"".join(entries[key] for key in sorted(entries))
 
     @staticmethod
+    def keep(new, old):
+        """new 加上 old 里有、new 里没有的条目，返回 (合并结果, 加了几条)。两份版本要相同（v1 每条 22 字节，v2 24 字节）。"""
+        tables = []
+        for data in (new, old):
+            version, count = struct.unpack_from("<I", data, 0)[0], struct.unpack_from("<I", data, 20)[0]
+            size = {1: 22, 2: 24}.get(version)
+            if size is None or len(data) != 24 + count * size or version != new[0]:
+                log.die("TrustCache 布局错误")
+            tables.append({data[i:i + 20]: data[i:i + size] for i in range(24, len(data), size)})
+        entries = {**tables[1], **tables[0]}
+        return (new[:20] + struct.pack("<I", len(entries)) + b"".join(entries[key] for key in sorted(entries)),
+                len(entries) - len(tables[0]))
+
+    @staticmethod
     def _cdhash(path, detached=None):
         command = ["codesign", "-d", "-vvvv"]
         if detached:

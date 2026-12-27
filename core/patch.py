@@ -106,23 +106,35 @@ def discover(target):
     return list(_REGISTRY)
 
 
-def code_digest(patch):
-    """补丁自己的代码、它引用的 patches/ 里的代码和同目录资源（.S、.c 等）的指纹：改了就要重跑。patches/lib 是通用库，不算。"""
+def _tool_sources(path):
+    """代码里写的 tools/ 路径对应的源码：文件本身，目录就是里面的全部文件（测试和隐藏文件除外）。"""
+    if path.is_file():
+        return [path]
+    return [f for f in path.rglob("*") if f.is_file()
+            and not any(part == "test" or part.startswith(".") for part in f.relative_to(path).parts)]
+
+
+def code_digest(patch, tools=True):
+    """补丁自己的代码、它引用的 patches/ 里的代码、同目录资源（.S、.c 等）和 tools/ 里的源码的指纹：改了就要重跑。
+    patches/lib 是通用库、tools/bin 是下载的工具，不算。tools=False：以前不算 tools/ 时的指纹，用来认旧断点。"""
     root, seen, todo = Path(__file__).resolve().parent.parent, {}, [Path(sys.modules[type(patch).__module__].__file__).resolve()]
     while todo:
         path = todo.pop()
         name = str(path.relative_to(root))
-        if name in seen or not name.startswith("patches/") or name.startswith("patches/lib/"):
+        if name in seen or not name.startswith(("patches/", "tools/")) or name.startswith(("patches/lib/", "tools/bin/")):
             continue
         seen[name] = path.read_bytes()
-        for node in ast.walk(ast.parse(seen[name])) if path.suffix == ".py" else ():
+        for node in ast.walk(ast.parse(seen[name])) if path.suffix == ".py" and name.startswith("patches/") else ():
             if isinstance(node, ast.Import):
                 names = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
             else:
-                if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.fullmatch(r"[\w.-]+\.\w+", node.value):
-                    todo += [f for f in [path.parent / node.value] if f.is_file()]
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    if re.fullmatch(r"[\w.-]+\.\w+", node.value):
+                        todo += [f for f in [path.parent / node.value] if f.is_file()]
+                    elif tools and re.fullmatch(r"tools/(?!bin/)[\w./-]+", node.value):
+                        todo += _tool_sources(root / node.value)
                 continue
             todo += [f for f in (root / (n.replace(".", "/") + ".py") for n in names) if f.is_file()]
     return hashlib.sha256(repr(sorted(seen.items())).encode()).hexdigest()[:16]
