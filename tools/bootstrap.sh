@@ -3,6 +3,8 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
+# Linux 宿主依赖在任何安装动作之前一次检查完（只检查，不安装）。
+python3 "$ROOT/core/host_deps.py"
 export UV_CACHE_DIR="$ROOT/tools/bin/uv-cache"
 export UV_PYTHON_INSTALL_DIR="$ROOT/tools/bin/python"
 export UV_PYTHON_BIN_DIR="$ROOT/tools/bin"

@@ -1,0 +1,56 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 18 * * *"        # 每天 18:00 UTC（北京时间 02:00）
+  workflow_dispatch:
+
+permissions:
+  contents: write               # 建 tag 和 Release
+
+concurrency:
+  group: nightly
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(git rev-parse HEAD)
+          old=$(git rev-parse -q --verify "refs/tags/nightly^{commit}" || true)
+          if [ "$old" = "$head" ]; then
+            echo "没有新提交，跳过"
+            exit 0
+          fi
+
+          day=$(date -u +%Y%m%d)
+          version="$(cat VERSION)-nightly.$day+$(git rev-parse --short HEAD)"
+          since=$(git describe --tags --abbrev=0 --match 'v*')
+          {
+            echo "自动构建，未经测试。正式版见 $since。"
+            echo
+            echo "## $since 之后的改动"
+            echo
+            git log --no-merges --format='- %h %s' "$since..HEAD" | sed 's/@/@ /g'
+          } > "$RUNNER_TEMP/notes.md"
+
+          # 和正式版一样带一个浅克隆的 .git：setup.py 要靠它拉子模块。从本地目录另外克隆，不把工作区里的 token 打进包。
+          pkg="$RUNNER_TEMP/refract-$version"
+          git clone -q --depth 1 "file://$PWD" "$pkg"
+          git -C "$pkg" remote set-url origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          # 包里的 VERSION 写成 nightly 版本号（网页“关于”页显示的就是它）
+          echo "$version" > "$pkg/VERSION"
+          git -C "$pkg" update-index --assume-unchanged VERSION
+          tar -czf "$pkg.tar.gz" -C "$RUNNER_TEMP" "refract-$version"
+
+          gh release delete nightly --yes --cleanup-tag || true
+          gh release create nightly "$RUNNER_TEMP/refract-$version.tar.gz" \
+            --target "$head" --prerelease --latest=false \
+            --title "Refract $version" --notes-file "$RUNNER_TEMP/notes.md"

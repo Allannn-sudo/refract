@@ -16,6 +16,10 @@ class RootfsSetRoles(Patch):
     note = "设置目标 System/Data role"
 
     def apply(self, ctx, art=None):
+        if ctx.t["volumes"].get("single_volume"):
+            from core import log
+            log.log("single_volume：跳过 set_roles（单卷不写 System/Data role）")
+            return
         ctx.installation.close()
         mounts = ctx.t["mounts"]
         system, data = mounts["system_b"], mounts["data_b"]
@@ -24,7 +28,7 @@ class RootfsSetRoles(Patch):
             Apfs(ctx).update_superblocks({
                 system: dict(role=1, features_or=apfs_mod.VOLGRP_SYSTEM_INO_SPACE, volume_group=data),
                 data: dict(role=0x40, features_or=apfs_mod.VOLGRP_SYSTEM_INO_SPACE, volume_group=data),
-            }, write=not ctx.dry_run)
+            }, write=True)
             return
-        Apfs(ctx).set_roles({system: 1, data: 64}, write=not ctx.dry_run,
+        Apfs(ctx).set_roles({system: 1, data: 64}, write=True,
                             allow_duplicates=ctx.t["volumes"].get("allow_duplicate_roles", False))

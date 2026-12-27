@@ -13,6 +13,19 @@ SSHD_ON = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
            '<plist version="1.0"><dict><key>com.openssh.sshd</key><false/></dict></plist>\n')
 
+
+def disabled_plist(t):
+    """生成 /private/var/db/com.apple.xpc.launchd/disabled.plist。
+
+    单卷模式（volumes.single_volume=True，无独立 Data 卷、isROSP:0）下，Spotlight 的 mds 启动后会因
+    MDSDiskStorePolicy 找不到 boot data disk 抛 NSInternalInconsistencyException 崩溃循环，但 launchd 仍
+    保持其 Mach 端口打开，导致 CFNetwork（App Store）、系统偏好设置「电池」与 Finder 的同步 XPC 挂死；
+    在首次启动前直接置 disabled=true 避开此问题。卷组模式（j81 等）保持原样，仅启用 sshd。
+    """
+    if not (t.get("volumes") or {}).get("single_volume"):
+        return SSHD_ON.encode()
+    return plistlib.dumps({"com.openssh.sshd": False, "com.apple.metadata.mds": True})
+
 # 串口 root shell：serial=3 时控制台收发都走串口；没有 usbmux、网络未通时唯一的交互入口。
 # 主机端读串口日志、用 tools/serial_send.py 发命令。没有控制终端（无作业控制），够查日志。
 # /System/Library/LaunchDaemons 带 restricted 标志，ramdisk 写不进，放 /Library/LaunchDaemons
@@ -42,6 +55,16 @@ HARDWARE_PLIST = "/mnt6/Library/LaunchDaemons/com.refract.hardware-volume.plist"
 # diskarbitrationd 会在开机后把这个卷卸掉（串口 "unmounting volume Hardware, requested by: umount, parent:
 # diskarbitrationd"），所以挂一次不够：refract-hwvol（hwvol.c）常驻，阻塞在 kqueue 的文件系统事件上，
 # 卷被卸掉就重挂（原来每 3 秒 mount | grep 一次，空闲时也不停唤醒）。
+def should_mount_hardware(t, hardware):
+    """是否安装 com.refract.hardware-volume 常驻挂载 Hardware 卷。
+
+    卷组模式下根卷只读，需要把 role=Hardware 卷挂到 /System/Volumes/Hardware 供 mobileactivationd 写入；
+    单卷模式（volumes.single_volume=True）根卷本身可写，直接落盘到根卷，避免把原机 iOS 分区（含误判的 xART）
+    以读写方式挂载进来。
+    """
+    return bool(hardware) and not (t.get("volumes") or {}).get("single_volume")
+
+
 def hardware_volume(index):
     """index：容器里 role=Hardware 的卷编号（不固定，由 finish 按 role 找出）。"""
     return plistlib.dumps({
@@ -143,27 +166,6 @@ SSHD_PLIST = ('<?xml version="1.0" encoding="UTF-8"?>\n'
               '</dict></plist>\n')
 
 
-# 可下载资源（桌面图片、字体、词典、语音、时区、证书补充……）的目录地址。mobileassetd 在 csr_check 报告 APPLE_INTERNAL 时把系统
-# 当成 Apple 内部版本，去 basejumper.apple.com 取目录，外网解析不到，列表一直是空的；本项目的 csrctl 正好放开了这一位
-# （kc/xnu/csr.c，看日志要用）。按类型写上公开地址即可，它优先于内部地址。
-# 列表：mobileassetd（21G115）里出现的和常见的类型，逐个请求过 mesu.apple.com/assets/macos，2026-12-23 有应答的都在这里；
-# 其余类型公开服务器返回 403（走别的接口或已停用）。KextDenyList 有应答但不取：移植进来的 kext 不需要再过一道黑名单。
-MOBILEASSET_URL = "https://mesu.apple.com/assets/macos/"
-MOBILEASSET_TYPES = """
-CoreSuggestions DesktopPicture DictionaryServices.dictionaryOSX EmbeddedSpeech Font3 Font4 Font5 Font6
-Font7 GeoPolygonDataAssets LinguisticData MacinTalkVoiceAssets MediaSupport PKITrustSupplementals
-ProactiveEventTrackerAssets RawCamera.Camera SpeechTranslationAssets TTSAXResourceModelAssets
-TimeZoneUpdate VoiceServices.CombinedVocalizerVoices VoiceServices.CustomVoice
-VoiceServices.GryphonVoice VoiceServices.VoiceResources VoiceServicesVocalizerVoice
-VoiceTriggerAssetsMac
-""".split()
-MOBILEASSET_PLIST = "/mnt6/Library/Preferences/com.apple.MobileAsset.plist"
-
-
-def mobileasset_preferences():
-    return plistlib.dumps({f"MobileAssetServerURL-com.apple.MobileAsset.{t}": MOBILEASSET_URL for t in MOBILEASSET_TYPES})
-
-
 def ssh_key():
     """state/<设备>/macos-ssh/id_ed25519：登录 macOS root 用。"""
     directory = os.path.join(target.state_dir(), "macos-ssh")
@@ -190,7 +192,11 @@ def prepare(ctx, hardware):
     # 收尾时 rootfs.macos_data 连同下面写的文件一起搬进 Data。必须在下面 mkdir 之前，目录才拿到模板权限。
     # ramdisk 写不了 SIP 属性（com.apple.rootless 扩展属性、restricted 目录上的 chmod），cp 会报错返回非零；
     # 这些按 rootless.conf 由开机任务 rootless-init 补上
-    session.sh("cp -Rpn /mnt6/System/Library/Templates/Data/. /mnt6/ 2>/dev/null; true")
+    if ctx.keep_data:                            # 沿用原来的 Data：只要目录（带权限），模板里的文件不能盖掉用户改过的
+        session.sh("cd /mnt6/System/Library/Templates/Data && find . -type d | /usr/bin/tar -cpf - --no-recursion -T - | "
+                   "/usr/bin/tar --numeric-owner -xpf - -C /mnt6 2>/dev/null; true")
+    else:
+        session.sh("cp -Rpn /mnt6/System/Library/Templates/Data/. /mnt6/ 2>/dev/null; true")
     # ramdisk 的 umask 是 0：不显式设 umask，mkdir/cat 建出的是 0777 目录、0666 文件。下面凡是 root 会执行
     # 或信任的内容（launchd 的 disabled.plist、LaunchDaemons、sshd.sh、主机密钥）都显式 umask 022 并逐个设
     # 属主 root:wheel 与权限（目录 755、脚本 755、plist 644、私钥 600），已存在的目录也一并改回。
@@ -199,18 +205,16 @@ def prepare(ctx, hardware):
                "/usr/sbin/chown 0:0 /mnt6/private/var/db/com.apple.xpc.launchd && "
                "chmod 755 /mnt6/private/var/db/com.apple.xpc.launchd")
     session.sh(f"umask 022; cat > {LAUNCHD_DISABLED} && /usr/sbin/chown 0:0 {LAUNCHD_DISABLED} && "
-               f"chmod 644 {LAUNCHD_DISABLED}", data=SSHD_ON.encode())
+               f"chmod 644 {LAUNCHD_DISABLED}", data=disabled_plist(ctx.t))
     session.sh(f"umask 022; mkdir -p {DAEMONS} && /usr/sbin/chown 0:0 {DAEMONS} && chmod 755 {DAEMONS} && "
                f"cat > {CONSOLE_PLIST} && /usr/sbin/chown 0:0 {CONSOLE_PLIST} && chmod 644 {CONSOLE_PLIST}",
                data=CONSOLE.encode())
-    hwvol.install(ctx)                           # /usr/libexec/refract-hwvol（Hardware 卷掉了就重挂）
-    session.sh(f"cat > {HARDWARE_PLIST} && /usr/sbin/chown 0:0 {HARDWARE_PLIST} && chmod 644 {HARDWARE_PLIST}",
-               data=hardware_volume(hardware).encode())
+    if should_mount_hardware(ctx.t, hardware):
+        hwvol.install(ctx)                           # /usr/libexec/refract-hwvol（Hardware 卷掉了就重挂）
+        session.sh(f"cat > {HARDWARE_PLIST} && /usr/sbin/chown 0:0 {HARDWARE_PLIST} && chmod 644 {HARDWARE_PLIST}",
+                   data=hardware_volume(hardware).encode())
     session.sh(f"cat > {SWAP_PLIST} && /usr/sbin/chown 0:0 {SWAP_PLIST} && chmod 644 {SWAP_PLIST}",
                data=SWAP_PREFIX.encode())
-    # /Library/Preferences 由上面的模板铺好（权限也来自模板）
-    session.sh(f"umask 022; cat > {MOBILEASSET_PLIST} && /usr/sbin/chown 0:0 {MOBILEASSET_PLIST} && "
-               f"chmod 644 {MOBILEASSET_PLIST}", data=mobileasset_preferences())
     session.deploy_path(ssh_key() + ".pub", "/mnt6/private/var/root/.ssh/authorized_keys")
     etc = "/mnt6" + SSH_ETC
     # /usr/local 是 firmlink，macos_data 收尾时连同权限搬进 Data：链上每一级都要是 root:wheel 755，
