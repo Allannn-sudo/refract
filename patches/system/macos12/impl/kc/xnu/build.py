@@ -73,9 +73,16 @@ def build(input_path, output_dir, sites):
 
     symbols = {k.lstrip("_"): v for k, v in kernel.symbols().items()}
     symbols.update(sites.SYMBOLS)
-    objs = kcc.compile_sources([HERE / "audit_session.c", HERE / "setuid.c", HERE / "csr.c", HERE / "identitysvc.c", HERE / "sysctl_compat.c", HERE / "bootstate.c",
-                                 HERE / "sendfile.c", HERE / "sysv_ipc.c", HERE / "sysv_sem.c", HERE / "sysv_msg.c",
-                                 HERE / "sysv_shm.c", HERE / "iogpu_compat.c", HERE / "nvram_reserve.c", HERE / "hooks.S"], work, defines=sites.DEFINES)
+    sources = [HERE / "audit_session.c", HERE / "setuid.c", HERE / "csr.c", HERE / "identitysvc.c",
+               HERE / "sysctl_compat.c", HERE / "bootstate.c", HERE / "sendfile.c", HERE / "sysv_ipc.c",
+               HERE / "sysv_sem.c", HERE / "sysv_msg.c", HERE / "sysv_shm.c", HERE / "iogpu_compat.c"]
+    defines = dict(sites.DEFINES)
+    if "nvram_reserve" in sites.SITES:
+        sources.append(HERE / "nvram_reserve.c")
+    else:
+        defines["REFRACT_NO_NVRAM_RESERVE"] = "1"
+    sources.append(HERE / "hooks.S")
+    objs = kcc.compile_sources(sources, work, defines=defines)
     data_base, room = data_slack(kernel)
     # refract_audit_startup 首次运行时把 [refract_data_start, refract_data_end) 整体清零（段尾开机内容不保证）
     symbols.update(refract_data_start=data_base, refract_data_end=data_base)

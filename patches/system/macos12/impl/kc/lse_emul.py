@@ -11,7 +11,7 @@ from patches.lib.kernel.cave import allocate_hook, allocate_prelink, allocate_se
 from patches.lib.kernel.image import Kernel
 
 
-def build(input_path, output_dir):
+def build(input_path, output_dir, sha512=False):
     work = Path(output_dir)
     kernel = Kernel(input_path)
     data = bytearray(kernel.data)
@@ -27,7 +27,7 @@ def build(input_path, output_dir):
         except ValueError:                  # 再加上 CRC32/SHA3/DotProd 模拟后 prelink 空隙也不够：__hib_text 与 __text 之间的填充
             return allocate_section_padding(k, size)
 
-    report = lse_emul.build(kernel, data, allocate, work, ext=True, fp16=True)
+    report = lse_emul.build(kernel, data, allocate, work, ext=True, fp16=True, sha512=sha512)
     out = work / "kc.lse.raw"
     out.write_bytes(data)
     report["output_kernel"] = str(out)
