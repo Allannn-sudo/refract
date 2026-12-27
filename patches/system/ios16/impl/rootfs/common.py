@@ -37,7 +37,7 @@ class Source:
         return tuple(f"Firmware/{self.images[name]}.trustcache" for name in ("os", "cryptex_os", "cryptex_app"))
 
     def image(self, name):
-        """系统镜像 / cryptex 只读挂载点（owners 模式；已挂就复用）。"""
+        """系统镜像 / cryptex 只读挂载后的根目录（owners 模式；已挂就复用）。"""
         dmg = self.cache / self.images[name]
         if not dmg.exists():
             self.cache.mkdir(parents=True, exist_ok=True)
@@ -45,10 +45,10 @@ class Source:
                 shutil.copyfileobj(s, d, 1 << 24)
             dmg.with_suffix(".part").replace(dmg)
         mnt = self.cache / "mnt" / name
-        dmgs.attach(dmg, mnt)
+        root = Path(dmgs.attach(dmg, mnt))        # Linux 上是 mnt/root，不是 mnt
         if not dmgs.owners_on(mnt):
             raise RuntimeError(f"{name} 未以 owners 模式挂载（{mnt}）")
-        return mnt
+        return root
 
     def os_root(self):
         return self.image("os")
