@@ -2,11 +2,13 @@
 import os
 
 from core import log
+from core.apfs import Apfs
 from core.patch import Patch
 
 ISC_CURRENT = "/mnt6/System/Volumes/iSCPreboot/SFR/current"
 FACTORY = "/System/Volumes/Hardware/FactoryData/System/Library/Caches"
 HW_MNT = "/mnt9"
+HARDWARE_ROLE = 0x140
 
 
 class Finish(Patch):
@@ -29,8 +31,8 @@ class Finish(Patch):
         else:
             log.log("donor 快照没有 usr/share/firmware，跳过原机固件拷贝")
 
-        # 出厂数据（Touch ID 校准等）：iOS 15 在 Hardware 卷上，路径按 J81 的 macOS 布局放
-        hardware = (ctx.t.get("slices") or {}).get("hardware")
+        # 出厂数据（Touch ID 校准等）：按 role=Hardware（0x140）定位，避免硬编码编号误挂到 xART
+        hardware = Apfs(ctx).slice_by_role(HARDWARE_ROLE)
         target = f"{HW_MNT}/FactoryData/System/Library/Caches/com.apple.factorydata"
         if hardware and session.sh(
                 f"test -b /dev/disk0s1s{hardware} && echo yes || true", check=False).strip() == b"yes":

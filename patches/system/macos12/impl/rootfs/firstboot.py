@@ -55,6 +55,16 @@ HARDWARE_PLIST = "/mnt6/Library/LaunchDaemons/com.refract.hardware-volume.plist"
 # diskarbitrationd 会在开机后把这个卷卸掉（串口 "unmounting volume Hardware, requested by: umount, parent:
 # diskarbitrationd"），所以挂一次不够：refract-hwvol（hwvol.c）常驻，阻塞在 kqueue 的文件系统事件上，
 # 卷被卸掉就重挂（原来每 3 秒 mount | grep 一次，空闲时也不停唤醒）。
+def should_mount_hardware(t, hardware):
+    """是否安装 com.refract.hardware-volume 常驻挂载 Hardware 卷。
+
+    卷组模式下根卷只读，需要把 role=Hardware 卷挂到 /System/Volumes/Hardware 供 mobileactivationd 写入；
+    单卷模式（volumes.single_volume=True）根卷本身可写，直接落盘到根卷，避免把原机 iOS 分区（含误判的 xART）
+    以读写方式挂载进来。
+    """
+    return bool(hardware) and not (t.get("volumes") or {}).get("single_volume")
+
+
 def hardware_volume(index):
     """index：容器里 role=Hardware 的卷编号（不固定，由 finish 按 role 找出）。"""
     return plistlib.dumps({
@@ -199,9 +209,10 @@ def prepare(ctx, hardware):
     session.sh(f"umask 022; mkdir -p {DAEMONS} && /usr/sbin/chown 0:0 {DAEMONS} && chmod 755 {DAEMONS} && "
                f"cat > {CONSOLE_PLIST} && /usr/sbin/chown 0:0 {CONSOLE_PLIST} && chmod 644 {CONSOLE_PLIST}",
                data=CONSOLE.encode())
-    hwvol.install(ctx)                           # /usr/libexec/refract-hwvol（Hardware 卷掉了就重挂）
-    session.sh(f"cat > {HARDWARE_PLIST} && /usr/sbin/chown 0:0 {HARDWARE_PLIST} && chmod 644 {HARDWARE_PLIST}",
-               data=hardware_volume(hardware).encode())
+    if should_mount_hardware(ctx.t, hardware):
+        hwvol.install(ctx)                           # /usr/libexec/refract-hwvol（Hardware 卷掉了就重挂）
+        session.sh(f"cat > {HARDWARE_PLIST} && /usr/sbin/chown 0:0 {HARDWARE_PLIST} && chmod 644 {HARDWARE_PLIST}",
+                   data=hardware_volume(hardware).encode())
     session.sh(f"cat > {SWAP_PLIST} && /usr/sbin/chown 0:0 {SWAP_PLIST} && chmod 644 {SWAP_PLIST}",
                data=SWAP_PREFIX.encode())
     session.deploy_path(ssh_key() + ".pub", "/mnt6/private/var/root/.ssh/authorized_keys")

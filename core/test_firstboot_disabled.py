@@ -17,13 +17,18 @@ class FirstbootDisabledPlistTests(unittest.TestCase):
         self.assertEqual(parsed, {"com.openssh.sshd": False, "com.apple.metadata.mds": True})
 
     def test_real_targets(self):
-        j81 = plistlib.loads(firstboot.disabled_plist(target.load("j81-macos12")))
+        j81_t = target.load("j81-macos12")
+        j81 = plistlib.loads(firstboot.disabled_plist(j81_t))
         self.assertNotIn("com.apple.metadata.mds", j81)
         self.assertIs(j81["com.openssh.sshd"], False)
+        self.assertTrue(firstboot.should_mount_hardware(j81_t, 3))
+        self.assertFalse(firstboot.should_mount_hardware(j81_t, None))
 
-        n71m = plistlib.loads(firstboot.disabled_plist(target.load("n71m-macos12")))
+        n71m_t = target.load("n71m-macos12")
+        n71m = plistlib.loads(firstboot.disabled_plist(n71m_t))
         self.assertIs(n71m["com.apple.metadata.mds"], True)
         self.assertIs(n71m["com.openssh.sshd"], False)
+        self.assertFalse(firstboot.should_mount_hardware(n71m_t, 3))
 
 
 if __name__ == "__main__":
