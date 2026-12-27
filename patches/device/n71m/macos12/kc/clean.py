@@ -1,4 +1,4 @@
-"""N71m 15.8.2 原机内核的 KC 基底。"""
+"""N71m 15.8.8 原机内核的 KC 基底。"""
 from core.patch import Patch
 
 
@@ -6,7 +6,7 @@ class Clean(Patch):
     id = "kc.n71m_clean"
     layer = "kc"
     role = "base"
-    note = "原机 15.8.2 内核与 KPloosh 启动补丁"
+    note = "原机 15.8.8 内核与 KPloosh 启动补丁"
 
     def apply(self, ctx, art=None):
         source = ctx.derived("n71m_kernel")

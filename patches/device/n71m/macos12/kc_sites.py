@@ -1,4 +1,4 @@
-"""N71mAP / S8003（iOS 15.8.2 19H384）内核补丁未滑动 VA 与指令指纹表，供 patches/system/macos12/kc/ 共用补丁消费。"""
+"""N71mAP / S8003（iOS 15.8.8 19H422）内核补丁未滑动 VA 与指令指纹表，供 patches/system/macos12/kc/ 共用补丁消费。"""
 
 AKS_SESSION = (
     (0xfffffff00665a1a4, 0xb9402508, 0xb9400108),
@@ -44,61 +44,61 @@ APFS_VOLUME_GROUP_DATA = {
 }
 
 FIRMLINKS = {
-    'setas': 0xfffffff00730caf8,
-    'getfl': 0xfffffff00730cb00,
-    'vclean': 0xfffffff00731e014,
-    'bp_first': 0xfffffff00730c164,
-    'bp_walk': 0xfffffff00730c480,
-    'bp_break': 0xfffffff00730c4b4,
-    'clp_dotdot': 0xfffffff00730d004,
-    'clp_hit': 0xfffffff00730d2b0,
-    'clp_go': 0xfffffff00730d2cc,
-    'clp_miss': 0xfffffff00730d414,
-    'vnode_ref_ext': 0xfffffff0073212d0,
+    'setas': 0xfffffff00730cd88,
+    'getfl': 0xfffffff00730cd90,
+    'vclean': 0xfffffff00731e2a4,
+    'bp_first': 0xfffffff00730c3f4,
+    'bp_walk': 0xfffffff00730c710,
+    'bp_break': 0xfffffff00730c744,
+    'clp_dotdot': 0xfffffff00730d294,
+    'clp_hit': 0xfffffff00730d540,
+    'clp_go': 0xfffffff00730d55c,
+    'clp_miss': 0xfffffff00730d6a4,
+    'vnode_ref_ext': 0xfffffff007321560,
     'namecache_lock': 0xfffffff007877de0,
-    'lock_shared_pc': 0xfffffff00730c15c,
-    'namecache_pcs': (0xfffffff00730c14c, 0xfffffff00730ceac),
+    'lock_shared_pc': 0xfffffff00730c3ec,
+    'namecache_pcs': (0xfffffff00730c3dc, 0xfffffff00730d13c),
     'fingerprints': {
-        0xfffffff00730caf8: 0x528005a0,
-        0xfffffff00730cafc: 0xd65f03c0,
-        0xfffffff00730cb00: 0x528005a0,
-        0xfffffff00730cb04: 0xd65f03c0,
-        0xfffffff00731e010: 0x52800365,
-        0xfffffff00731e014: 0x97ffb4ff,
-        0xfffffff00731e048: 0x7940b289,
-        0xfffffff00731e04c: 0x321c0128,
-        0xfffffff00730c0e4: 0xaa0603f3,
-        0xfffffff00730c14c: 0xf0002b40,
-        0xfffffff00730c150: 0x91378000,
-        0xfffffff00730c15c: 0x97fa6662,
-        0xfffffff00730c164: 0xaa1803fb,
-        0xfffffff00730c168: 0x39415368,
-        0xfffffff00730c480: 0x39415368,
-        0xfffffff00730c484: 0x36000188,
-        0xfffffff00730c4ac: 0x54fffea1,
-        0xfffffff00730c4b4: 0x52800008,
-        0xfffffff00730c4b8: 0xaa0903f4,
-        0xfffffff00730ce88: 0xaa0203f6,
-        0xfffffff00730ceac: 0xf0002b40,
-        0xfffffff00730ceb0: 0x91378000,
-        0xfffffff00730d004: 0x32130129,
-        0xfffffff00730d008: 0xb90006e9,
-        0xfffffff00730d1b4: 0xb94006fc,
-        0xfffffff00730d2a4: 0xf9402719,
-        0xfffffff00730d2ac: 0x39415b28,
-        0xfffffff00730d2b0: 0x362000e8,
-        0xfffffff00730d2b4: 0x14000058,
-        0xfffffff00730d2cc: 0x37780a3c,
-        0xfffffff00730d2d0: 0x7940e328,
-        0xfffffff00730d414: 0xb94076d8,
+        0xfffffff00730cd88: 0x528005a0,
+        0xfffffff00730cd8c: 0xd65f03c0,
+        0xfffffff00730cd90: 0x528005a0,
+        0xfffffff00730cd94: 0xd65f03c0,
+        0xfffffff00731e2a0: 0x52800365,
+        0xfffffff00731e2a4: 0x97ffb4ff,
+        0xfffffff00731e2d8: 0x7940b289,
+        0xfffffff00731e2dc: 0x321c0128,
+        0xfffffff00730c374: 0xaa0603f3,
+        0xfffffff00730c3dc: 0xf0002b40,
+        0xfffffff00730c3e0: 0x91378000,
+        0xfffffff00730c3ec: 0x97fa65be,
+        0xfffffff00730c3f4: 0xaa1803fb,
+        0xfffffff00730c3f8: 0x39415368,
+        0xfffffff00730c710: 0x39415368,
+        0xfffffff00730c714: 0x36000188,
+        0xfffffff00730c73c: 0x54fffea1,
+        0xfffffff00730c744: 0x52800008,
+        0xfffffff00730c748: 0xaa0903f4,
+        0xfffffff00730d118: 0xaa0203f6,
+        0xfffffff00730d13c: 0xd0002b40,
+        0xfffffff00730d140: 0x91378000,
+        0xfffffff00730d294: 0x32130129,
+        0xfffffff00730d298: 0xb90006e9,
+        0xfffffff00730d444: 0xb94006fc,
+        0xfffffff00730d534: 0xf9402719,
+        0xfffffff00730d53c: 0x39415b28,
+        0xfffffff00730d540: 0x362000e8,
+        0xfffffff00730d544: 0x14000058,
+        0xfffffff00730d55c: 0x37780a3c,
+        0xfffffff00730d560: 0x7940e328,
+        0xfffffff00730d6a4: 0xb94076d8,
     },
 }
 
-GETHOSTUUID_OPEN = 0xfffffff0075cef34
+GETHOSTUUID_OPEN = 0xfffffff0075cf1c4
 
 HW_MODEL_IDENTIFIER = 0xfffffff0071074c8
 
-IOPOLICY_DARWIN_BG = 0xfffffff0075a5de4
+IOPOLICY_DARWIN_BG = 0xfffffff0075a6074
 
 KEXT_COLLECTION_TYPE = {
     'names': 0xfffffff007114e20,
@@ -107,14 +107,14 @@ KEXT_COLLECTION_TYPE = {
 }
 
 MOUNT_POLICY = (
-    (0xfffffff0077b65e0, bytes.fromhex('fc6fbaa9fa6701a9')),
-    (0xfffffff0077b687c, bytes.fromhex('f85fbca9f65701a9')),
+    (0xfffffff0077b6870, bytes.fromhex('fc6fbaa9fa6701a9')),
+    (0xfffffff0077b6b0c, bytes.fromhex('f85fbca9f65701a9')),
 )
 
-ROOT_AUTH = 0xfffffff00756119c
+ROOT_AUTH = 0xfffffff00756142c
 
 ROOT_RW = (
-    (0xfffffff00732a86c, 0x3941c508, 0xaa1f03e8),
+    (0xfffffff00732aafc, 0x3941c508, 0xaa1f03e8),
     (0xfffffff006753690, 0x37700ee0, 0xd503201f),
     (0xfffffff006753438, 0xeb08001f, 0xeb00001f),
 )
@@ -133,7 +133,7 @@ SANDBOX_MACOS = {
 SECURETOKEN = {
     'aks_site': 0xfffffff00665f798,
     'aks_word': 0xd10643ff,
-    'apfs_table': 0xfffffff006f3d338,
+    'apfs_table': 0xfffffff006f3d878,
     'apfs_max': 62,
 }
 
@@ -144,7 +144,7 @@ SWAP_FILES = (
         9,
     ),
     (
-        0xfffffff0077ccff0,
+        0xfffffff0077cd280,
         (0x528000ab, 0x1a890169),
         11,
     ),
@@ -182,14 +182,14 @@ VM_MAX_ADDRESS = {
     'sites': (
         0xfffffff00722c564,
         0xfffffff0072321a8,
-        0xfffffff007240690,
-        0xfffffff007240758,
-        0xfffffff00724181c,
-        0xfffffff0072419cc,
-        0xfffffff007242f34,
+        0xfffffff007240928,
+        0xfffffff0072409f0,
+        0xfffffff007241ab4,
+        0xfffffff007241c64,
+        0xfffffff0072431cc,
     ),
-    'limit_site': 0xfffffff007611478,
+    'limit_site': 0xfffffff007611708,
     'limit_old': (0xf0001228, 0xf940e908),
-    'limit_join': 0xfffffff0076114b4,
+    'limit_join': 0xfffffff007611744,
     'carveout': 0xfffffff0070ec310,
 }

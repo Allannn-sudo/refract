@@ -1,6 +1,6 @@
 # N71m · macOS 12.6
 
-iPhone 6s（N71mAP / A9）上的 macOS 12.6（21G115），装在原机 iOS 15.8.2（s1–s7）之外的独立 APFS 单卷上，原机系统保留可启动。内核与启动链来自原机 iOS 15.8.2（19H384），用户态为 macOS 12.6 原版，arm64e 改写为 A9 可运行的 arm64。
+iPhone 6s（N71mAP / A9）上的 macOS 12.6（21G115），装在原机 iOS 15.8.8 或 15.8.2（s1–s7）之外的独立 APFS 单卷上，原机系统保留可启动。内核与启动链来自 iOS 15.8.8（19H422），用户态为 macOS 12.6 原版，arm64e 改写为 A9 可运行的 arm64。
 
 | 项目 | 规格 |
 | --- | --- |
@@ -48,7 +48,7 @@ python3 refract.py --device n71m boot --system macos12-1
 需要的 IPSW 放在 `ipsw/`：
 
 ```text
-ipsw/iPhone_4.7_15.8.2_19H384_Restore.ipsw   # 原机，提供内核、DT、启动链与固件
+ipsw/iPhone_4.7_15.8.8_19H422_Restore.ipsw   # 提供内核、DT、启动链与固件
 ipsw/UniversalMac_12.6_21G115_Restore.ipsw   # macOS 12.6 用户态
 ```
 

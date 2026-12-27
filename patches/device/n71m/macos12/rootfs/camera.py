@@ -8,7 +8,7 @@ class Camera(Patch):
     role = "overlay"
     feature = "macos"
     requires = ("rootfs.macos_userland",)
-    note = "N71m 前后置摄像头（iOS 15.8.2 H6ISP.mediacapture + appleh6camerad + AppleH6CameraInterface.plugin）"
+    note = "N71m 前后置摄像头（iOS 15.8.8 H6ISP.mediacapture + appleh6camerad + AppleH6CameraInterface.plugin）"
 
     checkpoint_version = "n71m-h6isp-v3"
 

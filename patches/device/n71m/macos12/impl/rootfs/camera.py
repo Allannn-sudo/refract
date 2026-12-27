@@ -1,9 +1,9 @@
-"""N71m（A9）摄像头：DAL 插件 + appleh6camerad 守护进程 + iOS 15.8.2 的 H6ISP.mediacapture。
+"""N71m（A9）摄像头：DAL 插件 + appleh6camerad 守护进程 + iOS 15.8.8 的 H6ISP.mediacapture。
 
-内核侧 AppleH6CameraInterface（AppleH6CamIn）直接来自 iOS 15.8.2（19H384），设备树 ISP 节点为
+内核侧 AppleH6CameraInterface（AppleH6CamIn）直接来自 iOS 15.8.8（19H422），设备树 ISP 节点为
 isp,s8000 / isp,s5l8960x，含 camera-rear=1、camera-front=1。用户态照 t7001/macos12 移植：
-- H6ISP.mediacapture：从 19H384 的 dyld_shared_cache_arm64 派生到 macOS 12.6，跳过内嵌固件段 (__DATA, __data)；
-- H6ISPServices.framework/adc-*.bin.gz：镜头校准表从 19H384 rootfs 原样拷贝；
+- H6ISP.mediacapture：从 19H422 的 dyld_shared_cache_arm64 派生到 macOS 12.6，跳过内嵌固件段 (__DATA, __data)；
+- H6ISPServices.framework/adc-*.bin.gz：镜头校准表从 19H422 rootfs 原样拷贝；
 - /usr/sbin/appleh6camerad：加载 H6ISP，经 XPC（借用 com.apple.appleh13camerad 服务名过沙盒）发帧；
 - AppleH6CameraInterface.plugin：CMIO DAL 插件，按 IONameMatch=isp,s5l8960x 懒加载。
 """
@@ -167,7 +167,7 @@ def build(ctx):
     log.log("构建 N71m 摄像头组件（H6ISP + appleh6camerad + DAL 插件）…")
     hashes = _build_host_binaries(mac, root)
 
-    # 3. 从 iOS 15.8.2 DSC 派生 H6ISP.mediacapture 到 macOS 12.6
+    # 3. 从 iOS 15.8.8 DSC 派生 H6ISP.mediacapture 到 macOS 12.6
     tool = derive.extractor(work)
     with CacheIndex(ios / IOS_CACHE) as source, CacheIndex(mac / MAC_CACHE) as target:
         if H6ISP not in source.images:

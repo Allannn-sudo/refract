@@ -7,6 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from core.target import native_builds
 from devices.n71m import DEVICE
 from ports.n71m import MACOS12
 from systems.macos12 import SYSTEM
@@ -17,14 +18,15 @@ MAC = MACOS12["source_profiles"]["mac"]
 
 def check_phone(info):
     expected = {"ProductType": DEVICE["product"], "HardwareModel": DEVICE["model"],
-                "ChipID": DEVICE["chip_id"], "BoardId": DEVICE["board_id"],
-                "ProductVersion": IOS["os_version"], "BuildVersion": IOS["build"]}
+                "ChipID": DEVICE["chip_id"], "BoardId": DEVICE["board_id"]}
     for key, value in expected.items():
         actual = info.get(key)
         if key == "HardwareModel":
             actual = str(actual).lower()
         if actual != value:
             raise ValueError(f"{key} 不匹配，预期 {value}，读到 {actual}")
+    if info.get("BuildVersion") not in native_builds(IOS):
+        raise ValueError(f"BuildVersion 不匹配，预期 {' 或 '.join(native_builds(IOS))}，读到 {info.get('BuildVersion')}")
 
 
 def matches_phone(identity):
@@ -78,7 +80,7 @@ def check_inputs(directory):
     (ios, dt), ios_source = read_source(directory, IOS)
     (mac,), mac_source = read_source(directory, MAC)
     digest = check_manifests(plistlib.loads(ios), plistlib.loads(mac))
-    # 19H384 的清单使用 SHA-1 标识设备树。只核实资源对应关系，不验证整个 IPSW 的签名。
+    # 19H422 的清单使用 SHA-1 标识设备树。只核实资源对应关系，不验证整个 IPSW 的签名。
     if hashlib.sha1(dt).digest() != digest:
         raise ValueError("设备树与 N71mAP 清单摘要不符")
     return ios_source, mac_source

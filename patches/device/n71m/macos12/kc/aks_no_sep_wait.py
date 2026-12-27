@@ -27,7 +27,7 @@ from patches.lib.kernel.image import Kernel
 NOP = 0xd503201f
 AKS_SITE = 0xfffffff006656b2c
 PREV_BEQ = 0x54000100      # 0xfffffff006656b28: b.eq 0xfffffff006656b48 (sep-booted == True)
-NEXT_ADD = 0x910c2000      # 0xfffffff006656b30: add x0, x0, #0x308 ("/chosen")
+NEXT_ADD = 0x91232000      # 0xfffffff006656b30: add x0, x0, #0x8c8 ("/chosen")
 AKS_NEW = 0x1400000c       # b 0xfffffff006656b5c (返回 w19=0)
 
 AMFI_PANIC_SITES = (

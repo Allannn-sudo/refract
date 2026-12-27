@@ -1,7 +1,7 @@
 """N71m（iPhone 6s / BCM4350C5）蓝牙用户态修复：原机 BlueTool + UART 软链 + H4:POSIX + 沙盒与波特率。
 
 n71m 设备树已有 dt.bluetooth_uart（/arm-io/uart1/bluetooth compatible 加 BLTH），但用户态缺以下 6 项：
-1. usr/sbin/BlueTool：换成 iOS 15.8.2 原机版（内嵌 BCM4350C5 固件与开机脚本），关闭 UART 睡眠模式
+1. usr/sbin/BlueTool：换成 iOS 15.8.8 原机版（内嵌 BCM4350C5 固件与开机脚本），关闭 UART 睡眠模式
    （bcm -s 0x01,… → 0x00,…，避免 macOS 不操作 /dev/btwake 导致芯片沉睡不应答 HCI Reset），
    改写为 macOS 12 平台并保留原权限重签，cdhash 并入 boot_TC.img4；
 2. com.refract.bluetooth-uart.plist：开机建软链 /dev/cu.BLTH -> /dev/uart.bluetooth；

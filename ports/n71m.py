@@ -1,4 +1,4 @@
-"""N71mAP × macOS 12.6：借 iOS 15.8.2 内核和启动链，用户态为 Monterey。"""
+"""N71mAP × macOS 12.6：借 iOS 15.8.8 内核和启动链，用户态为 Monterey。"""
 
 MACOS12 = {
     "userland": "mac",
@@ -35,9 +35,9 @@ PORTS = {
         "input_builder": "patches.device.n71m.macos12.inputs",
         "workdir": "build/n71m-macos12/current",
         "derived": {
-            "n71m_kernel": "n71m-19H384/KernelCache",
-            "n71m_dt": "n71m-19H384/DeviceTree",
-            "n71m_dt_json": "n71m-19H384/DeviceTree.jsonc",
+            "n71m_kernel": "n71m-19H422/KernelCache",
+            "n71m_dt": "n71m-19H422/DeviceTree",
+            "n71m_dt_json": "n71m-19H422/DeviceTree.jsonc",
             "mac_kernel": "j274-21G115/kernel.raw",
         },
         "kernel_ref": "n71m_kernel",

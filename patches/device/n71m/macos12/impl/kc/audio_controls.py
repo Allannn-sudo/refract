@@ -1,6 +1,6 @@
 """N71m iOS 音频设备的 IOAudio2 控件与实体音量键修复。
 
-移植自 t7001/macos12/impl/kc/audio_controls.py，全部 7 处挂钩点与 3 个符号均已在 N71m 19H384 内核核验。
+移植自 t7001/macos12/impl/kc/audio_controls.py，全部 7 处挂钩点与 3 个符号均已在 N71m 19H422 内核核验。
 CS42L71 的输入音量控件（368）原生范围已为 -6..+32 dB（0.5 dB/档，76 档），不需要 CS42L81 的 WORDS 范围改写。
 """
 import hashlib
