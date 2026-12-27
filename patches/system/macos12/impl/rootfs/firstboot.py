@@ -13,6 +13,19 @@ SSHD_ON = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
            '<plist version="1.0"><dict><key>com.openssh.sshd</key><false/></dict></plist>\n')
 
+
+def disabled_plist(t):
+    """生成 /private/var/db/com.apple.xpc.launchd/disabled.plist。
+
+    单卷模式（volumes.single_volume=True，无独立 Data 卷、isROSP:0）下，Spotlight 的 mds 启动后会因
+    MDSDiskStorePolicy 找不到 boot data disk 抛 NSInternalInconsistencyException 崩溃循环，但 launchd 仍
+    保持其 Mach 端口打开，导致 CFNetwork（App Store）、系统偏好设置「电池」与 Finder 的同步 XPC 挂死；
+    在首次启动前直接置 disabled=true 避开此问题。卷组模式（j81 等）保持原样，仅启用 sshd。
+    """
+    if not (t.get("volumes") or {}).get("single_volume"):
+        return SSHD_ON.encode()
+    return plistlib.dumps({"com.openssh.sshd": False, "com.apple.metadata.mds": True})
+
 # 串口 root shell：serial=3 时控制台收发都走串口；没有 usbmux、网络未通时唯一的交互入口。
 # 主机端读串口日志、用 tools/serial_send.py 发命令。没有控制终端（无作业控制），够查日志。
 # /System/Library/LaunchDaemons 带 restricted 标志，ramdisk 写不进，放 /Library/LaunchDaemons
@@ -182,7 +195,7 @@ def prepare(ctx, hardware):
                "/usr/sbin/chown 0:0 /mnt6/private/var/db/com.apple.xpc.launchd && "
                "chmod 755 /mnt6/private/var/db/com.apple.xpc.launchd")
     session.sh(f"umask 022; cat > {LAUNCHD_DISABLED} && /usr/sbin/chown 0:0 {LAUNCHD_DISABLED} && "
-               f"chmod 644 {LAUNCHD_DISABLED}", data=SSHD_ON.encode())
+               f"chmod 644 {LAUNCHD_DISABLED}", data=disabled_plist(ctx.t))
     session.sh(f"umask 022; mkdir -p {DAEMONS} && /usr/sbin/chown 0:0 {DAEMONS} && chmod 755 {DAEMONS} && "
                f"cat > {CONSOLE_PLIST} && /usr/sbin/chown 0:0 {CONSOLE_PLIST} && chmod 644 {CONSOLE_PLIST}",
                data=CONSOLE.encode())
