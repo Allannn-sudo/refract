@@ -21,7 +21,7 @@ class KextCollectionType(Patch):
         data = bytearray(kernel.data)
         if kernel.read(old, 3) != b"??\0" or kernel.read(new, 8) != b"Primary\0":
             raise ValueError("kext 集合种类名表字符串变化")
-        off = kernel.offset(names, 8)
+        off = kernel.offset(names + 8, 8)                       # 表按 kc_type + 1 索引，改 kc_type 0 那项
         if struct.unpack_from("<Q", data, off)[0] != old:
             raise ValueError("kext 集合种类名表项变化")
         struct.pack_into("<Q", data, off, new)

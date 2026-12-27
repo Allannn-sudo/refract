@@ -23,7 +23,7 @@ from pathlib import Path
 
 from core.context import REPO
 from core.patch import Patch
-from patches.device.t7001.macos12.rootfs.ipados import MAC_CACHE, _mac_path
+from patches.device.t7001.macos12.rootfs.ipados import MAC_CACHE
 from patches.system.macos12.impl.rootfs import ios_binary
 
 SRC = Path(REPO) / "tools/ios_activation/stubs.m"
@@ -89,7 +89,7 @@ def _agent(label, binary, argv0, services, log_name):
 def _mac_dep(path, real):
     """iOS 依赖在 macOS 缓存里的路径；只有 Catalyst 用的 iOSSupport 里才有的（如 ManagedConfiguration）取那份。"""
     try:
-        return _mac_path(path, real, set())
+        return ios_binary.mac_path(path, real, set())
     except ValueError:
         directory, name = path.rsplit("/", 1)
         candidate = f"/System/iOSSupport{directory}/Versions/A/{name}"

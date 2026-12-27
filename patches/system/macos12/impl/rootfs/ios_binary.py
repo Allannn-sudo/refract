@@ -9,6 +9,11 @@ LC_BUILD_VERSION, PLATFORM_IOS, PLATFORM_MACOS = 0x32, 2, 1
 LC_LOAD_WEAK_DYLIB, LC_SEGMENT_64 = 0x80000018, 0x19
 MACOS_MIN, MACOS_SDK = 0x000c0000, 0x000c0600          # 12.0 / 12.6
 
+MAC_PATHS = {
+    "/System/Library/Frameworks/OpenGLES.framework/libCoreFSCache.dylib":
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libCoreFSCache.dylib",
+}
+
 
 def loads(binary):
     data = binary.read_bytes()
@@ -21,6 +26,21 @@ def loads(binary):
             out.append(data[off + at:off + size].split(b"\0", 1)[0].decode())
         off += size
     return out
+
+
+def mac_path(path, target, own):
+    """iOS 库路径 → macOS 上对应的路径。own 是自己带过去的库，target 是 macOS 有的库。"""
+    if path in own or path in target:
+        return path
+    if path in MAC_PATHS:
+        return MAC_PATHS[path]
+    directory, name = path.rsplit("/", 1)
+    if directory.endswith(".framework"):
+        for version in "AC":
+            candidate = f"{directory}/Versions/{version}/{name}"
+            if candidate in target:
+                return candidate
+    raise ValueError(f"macOS 没有 {path} 的对应库")
 
 
 def retarget(binary, mapping, extra=()):

@@ -20,18 +20,20 @@ from patches.system.macos12.kc import _sites
 HERE = Path(__file__).parent
 NOP = 0xd503201f
 VARIABLE = 0xffffffff                                          # kIOUCVariableStructureSize
+# selector: (函数, structIn 尺寸, structOut 尺寸)，尺寸照 macOS apfs.kext
 APFS = {
     0x0d: ("refract_apfs_record_get", 0x18, VARIABLE),
     0x0e: ("refract_apfs_record_list", 8, VARIABLE),
-    0x10: ("refract_apfs_record_set", 0x20, 0),
-    0x11: ("refract_apfs_record_remove", 0x14, 0),
-    0x13: ("refract_apfs_vek_state", 4, 8),
-    0x1b: ("refract_apfs_record_set_raw", 0x20, 0),
+    0x10: ("refract_apfs_record_add", 0x48, 0),
+    0x11: ("refract_apfs_record_remove", 0x18, 0),
+    0x12: ("refract_apfs_crypto_progress", 8, VARIABLE),
+    0x13: ("refract_apfs_vek_state", 4, 2),
+    0x14: ("refract_apfs_user_protection", 0x30, 0),
+    0x16: ("refract_apfs_bind_kek", 0x40, 0),
     0x37: ("refract_apfs_record_count", 4, 8),
 }
-KPI = ("kauth_getuid", "vnode_open", "vnode_close", "vn_rdwr", "vfs_context_current",
-       "lck_grp_alloc_init", "lck_mtx_alloc_init", "lck_mtx_lock", "lck_mtx_unlock",
-       "kalloc_external", "kfree_addr", "copyin", "copyout",
+KPI = ("copyin", "IOMallocData", "IOFreeData", "IOLockAlloc", "IOLockLock", "IOLockUnlock", "vnode_open",
+       "vnode_close", "vn_rdwr", "vfs_context_kernel", "vfs_context_ucred", "vfs_context_proc", "kauth_getuid",
        "read_random", "SHA256_Init", "SHA256_Update", "SHA256_Final", "memcpy", "memset", "memcmp", "printf")
 
 
@@ -45,7 +47,7 @@ def build(ctx, art):
     if word(aks_site) != aks_word:
         raise ValueError("AppleKeyStoreUserClient::externalMethod 入口变化")
     for sel in APFS:
-        if sel >= apfs_max or any(struct.unpack_from("<QQQ", kernel.data, kernel.offset(apfs_table + 24 * sel, 24))):
+        if sel > apfs_max or any(struct.unpack_from("<QQQ", kernel.data, kernel.offset(apfs_table + 24 * sel, 24))):
             raise ValueError(f"APFS user client selector {sel:#x} 不再是空项")
 
     symbols = {k.lstrip("_"): v for k, v in kernel.symbols().items()}
@@ -67,7 +69,7 @@ def build(ctx, art):
     data_base = (high - data_size) & ~0xf
     if data_base < low:
         raise ValueError(f"SecureToken 状态 {data_size:#x} 字节放不进 __DATA 段尾（{low:#x}–{high:#x}）")
-    base = allocate_prelink(kernel, len(code))
+    base = allocate_prelink(kernel, len(code), near=aks_site, reach=1 << 27)
     code, _, labels = kcc.link(objs, base, data_base, symbols)
     code = bytearray(code)
     labels = {k.lstrip("_"): v for k, v in labels.items()}

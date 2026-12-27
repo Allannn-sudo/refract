@@ -327,10 +327,6 @@ BUNDLES = (
     "System/Library/PrivateFrameworks/AGXCompilerConnection-S2A8.framework",
 )
 # iOS 路径 → macOS 路径（框架的 Versions/A|C 按规则推）
-MAC_PATHS = {
-    "/System/Library/Frameworks/OpenGLES.framework/libCoreFSCache.dylib":
-        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libCoreFSCache.dylib",
-}
 AGX_DRIVER = "/System/Library/Extensions/AGXMetalA8X.bundle/AGXMetalA8X"
 # 补 macOS 专有 MTLDevice 方法的小库（agx_shim.c），作为驱动的附加依赖加载
 AGX_SHIM = "/System/Library/Extensions/AGXMetalA8X.bundle/refract-agx-shim.dylib"   # 驱动包内：WindowServer 沙盒可读
@@ -407,20 +403,6 @@ def work_dir(ctx):
     return Path(ctx.wk("macos-ipados"))
 
 
-def _mac_path(path, target, own):
-    if path in own or path in target:
-        return path
-    if path in MAC_PATHS:
-        return MAC_PATHS[path]
-    directory, name = path.rsplit("/", 1)
-    if directory.endswith(".framework"):
-        for version in "AC":
-            candidate = f"{directory}/Versions/{version}/{name}"
-            if candidate in target:
-                return candidate
-    raise ValueError(f"macOS 没有 {path} 的对应库")
-
-
 def _moved(entry):
     """派生时为搬了家的符号补上的依赖（runtime_libraries.follow_moved）：已经是 macOS 的路径，原样保留。"""
     return {path: path for path in entry["runtime"].get("moved_to", ())}
@@ -428,7 +410,7 @@ def _moved(entry):
 
 def _has_mac(path, target):
     try:
-        return bool(_mac_path(path, target, ()))
+        return bool(ios_binary.mac_path(path, target, ()))
     except ValueError:
         return False
 
@@ -792,7 +774,7 @@ def _add_h264(ctx, work, info, library, mark):
     _h264_sandboxes(root, mac)
     with CacheIndex(ipad / IOS_CACHE) as source, CacheIndex(mac / MAC_CACHE) as target:
         own, real = set(LIBRARIES), set(target.images)
-        mapping = {dep: PLACE.get(dep) or _mac_path(dep, real, own)
+        mapping = {dep: PLACE.get(dep) or ios_binary.mac_path(dep, real, own)
                    for dep in (l["path"] for l in source.images[library].loads)
                    if dep not in shims or _has_mac(dep, real)}
         for dep, path in mapping.items():
@@ -922,7 +904,7 @@ def _add_gl(ctx, work, info):
                             root / AGX_SHIM.lstrip("/"), driver_bundle) for h in _hashes_of(path)]
     with CacheIndex(ipad / IOS_CACHE) as source, CacheIndex(mac / MAC_CACHE) as target:
         own, real = set(LIBRARIES), set(target.images)
-        mapping = {dep: PLACE.get(dep) or _mac_path(dep, real, own) for dep in (l["path"] for l in source.images[library].loads)}
+        mapping = {dep: PLACE.get(dep) or ios_binary.mac_path(dep, real, own) for dep in (l["path"] for l in source.images[library].loads)}
         for dep, path in mapping.items():
             if dep not in real and dep not in own:
                 target.images[dep] = target.images[path]
@@ -1109,7 +1091,7 @@ def build(ctx):
     hashes = entitled_hashes
     with CacheIndex(ipad / IOS_CACHE) as source, CacheIndex(mac / MAC_CACHE) as target:
         own, real = set(LIBRARIES), set(target.images)
-        mapping = {dep: PLACE.get(dep) or _mac_path(dep, real, own)
+        mapping = {dep: PLACE.get(dep) or ios_binary.mac_path(dep, real, own)
                    for library in LIBRARIES for dep in (l["path"] for l in source.images[library].loads)
                    if dep not in {**HEVC_SHIMS, **H264_SHIMS} or _has_mac(dep, real)}   # CMCapture 只走桩库
         for dep, path in mapping.items():
@@ -1118,7 +1100,7 @@ def build(ctx):
         for rel in EXECUTABLES:                          # 先签：外层 framework 的签名要封住它
             binary = root / rel
             entitlements = ios_binary.entitlements(ipad / rel)
-            ios_binary.retarget(binary, {p: PLACE.get(p) or _mac_path(p, real, own) for p in ios_binary.loads(binary)})
+            ios_binary.retarget(binary, {p: PLACE.get(p) or ios_binary.mac_path(p, real, own) for p in ios_binary.loads(binary)})
             hashes.append(ios_binary.sign(binary, entitlements))
         hashes.append(_compiler_service(ctx, root, mac))   # macOS 的编译服务，只换 MTLCompiler 路径
         hashes.append(_agx_shim(root))
