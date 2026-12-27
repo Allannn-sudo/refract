@@ -16,6 +16,7 @@ PORTS = {
                     "ipsw": "UniversalMac_12.6_21G115_Restore.ipsw"},
         },
         "xnu_sites": "patches.device.t7001.macos12.impl.kc.xnu_sites",
+        "kc_sites": "patches.device.t7001.macos12.impl.kc.kc_sites",
         "gpu_source": "j81",
         "macos_extras": ["patches.device.t7001.macos12.rootfs.ipados",
                          "patches.device.t7001.macos12.rootfs.oscar",

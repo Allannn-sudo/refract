@@ -8,7 +8,8 @@
 """
 import struct
 
-from patches.device.t7001.macos12.kc import apfs_unenc
+from patches.device.t7001.macos12.impl.kc import kc_sites
+from patches.system.macos12.kc import apfs_unenc
 from patches.lib.kernel.image import Kernel
 from patches.lib.epitaxy import isa
 
@@ -18,7 +19,7 @@ ROOTLESS_NEW = isa.b(ROOTLESS_SITE, ROOTLESS_TARGET)
 
 
 def patch(path):
-    apfs_unenc.patch(path, path)
+    apfs_unenc.patch(path, path, **kc_sites.APFS_UNENC)
     kernel = Kernel(path)
     data = bytearray(kernel.data)
     off = kernel.offset(ROOTLESS_SITE, 4)
