@@ -41,10 +41,14 @@ jobs:
             git log --no-merges --format='- %h %s' "$since..HEAD" | sed 's/@/@ /g'
           } > "$RUNNER_TEMP/notes.md"
 
+          # 和正式版一样带一个浅克隆的 .git：setup.py 要靠它拉子模块。从本地目录另外克隆，不把工作区里的 token 打进包。
+          pkg="$RUNNER_TEMP/refract-$version"
+          git clone -q --depth 1 "file://$PWD" "$pkg"
+          git -C "$pkg" remote set-url origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           # 包里的 VERSION 写成 nightly 版本号（网页“关于”页显示的就是它）
-          echo "$version" > VERSION
-          tree=$(git -c user.name=nightly -c user.email=nightly@localhost stash create)
-          git archive --prefix="refract-$version/" -o "$RUNNER_TEMP/refract-$version.tar.gz" "$tree"
+          echo "$version" > "$pkg/VERSION"
+          git -C "$pkg" update-index --assume-unchanged VERSION
+          tar -czf "$pkg.tar.gz" -C "$RUNNER_TEMP" "refract-$version"
 
           gh release delete nightly --yes --cleanup-tag || true
           gh release create nightly "$RUNNER_TEMP/refract-$version.tar.gz" \
