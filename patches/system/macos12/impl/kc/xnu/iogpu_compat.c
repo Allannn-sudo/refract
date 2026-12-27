@@ -68,9 +68,11 @@ extern task_t current_task(void);
 extern vm_map_t get_task_map(task_t);
 extern kern_return_t mach_vm_allocate_external(vm_map_t, uint64_t *, uint64_t, int);
 extern task_t proc_task(void *);                /* 宿主导出：ldr x0, [x0, #0x10]（p->task） */
+#ifndef IOGPU_A9
 /* AGXSharedUserClient 的 vtable 地址（对象 +0 存的值，即 ZTV+0x10），由设备层 sites.SYMBOLS 给出；
  * adrp+add 取址，随 KASLR 一起滑动 */
 extern const char agx_shared_user_client_vtable[];
+#endif
 
 /* xnu-8020 IOExternalMethodArguments；偏移已对照宿主 IOUserClient::externalMethod 的访问
  * （scalarInputCount +0x28、structureInputSize +0x38、structureInputDescriptor +0x40、scalarOutputCount +0x50、
@@ -318,10 +320,14 @@ void refract_iogpu_proc_gone(void *p)
  * free 时对象 +0 仍是最派生类的 vtable（经 OSObject::release 虚调用进来，析构还没开始） */
 void refract_iogpu_client_gone(void *client)
 {
+#ifdef IOGPU_A9
+	(void)client;
+#else
 	if (client == 0 || *(const void *const *)client != (const void *)agx_shared_user_client_vtable) {
 		return;
 	}
 	ring_drop(client, 0);
+#endif
 }
 
 /* ---- 挂钩入口 ---- */
@@ -339,6 +345,15 @@ uint64_t refract_iogpu_newuc(void *accel, void *task, void *security, uint32_t t
 	(void)accel;
 	(void)task;
 	(void)security;
+#ifdef IOGPU_A9
+	/* A9 / S8000（AGXAcceleratorG5P_C0）：IOGPU.framework 开 device 时 type 低 16 位 = 5，
+	 * 高 16 位是 variant。只翻译 5 → 1，保留高 16 位 variant；其余 type 原样放过。 */
+	(void)handler;
+	if ((type & 0xffffu) == 5u) {
+		return PASS((type & 0xffff0000u) | 1u);
+	}
+	return PASS(type);
+#else
 	if (type == 5) {
 		return PASS(1);
 	}
@@ -352,7 +367,43 @@ uint64_t refract_iogpu_newuc(void *accel, void *task, void *security, uint32_t t
 		*handler = 0;
 	}
 	return RET(kIOReturnUnsupported);
+#endif
 }
+
+#ifdef IOGPU_A9
+/* A9 / S8000：把 macOS IOGPUDeviceUserClient 通用选择子（< 0x25、0x28 及 0x25-0x27 纯标量调用）
+ * 翻成宿主 iOS 15.8 编号；AGXMetalA9 自己发的 iOS 私有结构体调用原样透传。 */
+#define DEVSEL_BAD 0x100u
+static const uint8_t devsel_map[0x25] = {
+	0x00, 0x01, 0x02, 0xff, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
+	0x0b, 0x0c, 0xff, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0xff, 0xff, 0x12, 0x13,
+	0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f,
+	0x20,
+};
+_Static_assert(sizeof(devsel_map) == 0x25, "devsel_map 覆盖 0..0x24");
+
+uint64_t refract_iogpu_devsel(void *client, uint32_t selector, const struct IOExternalMethodArguments *args)
+{
+	uint8_t m;
+	(void)client;
+	if (selector >= 0x25u) {
+		if (selector == 0x28u) {
+			return PASS(0x24u);
+		}
+		if (selector <= 0x27u && args != 0
+		    && args->scalarInputCount == 2u
+		    && args->structureInputSize == 0u
+		    && args->structureOutputSize == 0u
+		    && args->structureInputDescriptor == 0
+		    && args->structureOutputDescriptor == 0) {
+			return PASS(selector - 4u);
+		}
+		return PASS(selector);
+	}
+	m = devsel_map[selector];
+	return PASS(m == 0xffu ? DEVSEL_BAD : m);
+}
+#endif
 
 /* AGXDevice::getTargetAndMethodForIndex(this, IOService **target, UInt32 index)：返回 NULL = 不支持 */
 uint64_t refract_iogpu_dev(void *client, void **target, uint32_t index)

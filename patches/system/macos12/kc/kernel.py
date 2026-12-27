@@ -30,7 +30,8 @@ class MacosKernelStep(Patch):
             report = kextport.build(art, ctx.wk("macos_kextport"), ctx.derived("mac_kernel"))
         else:
             module = importlib.import_module(f"patches.system.macos12.impl.kc.{self.step}")
-            report = module.build(art, ctx.wk(f"macos_{self.step}"))
+            options = {"sha512": bool(ctx.t.get("lse_sha512"))} if self.step == "lse_emul" else {}
+            report = module.build(art, ctx.wk(f"macos_{self.step}"), **options)
         ctx.patch_reports[self.id] = report
         return report["output_kernel"]
 

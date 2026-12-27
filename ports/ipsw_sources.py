@@ -23,6 +23,8 @@ _FILES = (
      "bda505ec28fd659f7069ee0edcea2aa03276a2b7ad06ae447812abb0c676e168", 4569797879),
     ("2025FallFCS/fullrestores/122-77536/9EE30DC1-EC4B-47CE-A002-24CD6B18947D/iPhone_5.5_15.8.8_19H422_Restore.ipsw",
      "bfa590392f10d4b4c7600921f8c3158e861bd2680d9e188351f478b54406332b", 5427724348),
+    ("2024WinterFCS/fullrestores/052-42383/71F733E8-BF13-40AE-B19C-5F49F4389B97/iPhone_4.7_15.8.2_19H384_Restore.ipsw",
+     "f0c4643c6ee1dec91302369a12a9bdbc4e23654a0cfef949e5d0ed35c114446f", 5268389665),
     ("2025FallFCS/fullrestores/122-77510/5D4563BF-445C-4D8D-AF56-0BAC336265F3/iPhone_4.7_15.8.8_19H422_Restore.ipsw",
      "906751cb5d10ebe666b3873496e5bd1c3ede0cabd26f3a4e10812602855a6ffd", 5270350276),
     ("2025FallFCS/fullrestores/122-77369/9704B32E-FACF-4595-93E4-E35EDD25E793/iPad_64bit_TouchID_15.8.8_19H422_Restore.ipsw",
@@ -57,7 +59,7 @@ SOURCES = {path.rsplit("/", 1)[1]: {"url": _BASE + path, "sha256": sha256, "size
            for path, sha256, size in _FILES}
 
 # 机型 → 所在 IPSW 的文件名前缀（mac 的各机型共用一份，随便取一台 M1 的）
-FAMILY = {"n56": "iPhone_5.5", "n66": "iPhone_5.5", "n61": "iPhone_4.7", "n71": "iPhone_4.7", "d21": "iPhone_5.5_P3",
+FAMILY = {"n56": "iPhone_5.5", "n66": "iPhone_5.5", "n61": "iPhone_4.7", "n71": "iPhone_4.7", "n71m": "iPhone_4.7", "d21": "iPhone_5.5_P3",
           "j72": "iPad_64bit", **dict.fromkeys(("j81", "j96", "j97"), "iPad_64bit_TouchID"),
           **dict.fromkeys(("j71s", "j71b"), "iPad_64bit_TouchID_ASTC"), "j42d": "AppleTV5,3", "j274": "UniversalMac"}
 

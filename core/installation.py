@@ -70,15 +70,19 @@ class IndependentInstallation:
         slot = self.ctx.slot
         apfs = Apfs(self.ctx)
         present = {v[0]: v for v in apfs.volumes()}
+        single = self.ctx.t["volumes"].get("single_volume")
         for index, label in ((slot["system"], "System"), (slot["data"], "Data")):
             if index not in present:
+                if single and label == "Data":
+                    continue
                 log.die(f"s{index} 不存在：{slot['id']} 的 {label} 卷还没建，先跑 volumes（或端到端）")
-        encrypted = apfs.enc_state(present[slot["data"]][2]) == "encrypted"
-        if encrypted != self.encrypted_data:
-            log.die(f"s{slot['data']} 的保护模式与系统 {slot['id']} 的配置不符")
+        if not single:
+            encrypted = apfs.enc_state(present[slot["data"]][2]) == "encrypted"
+            if encrypted != self.encrypted_data:
+                log.die(f"s{slot['data']} 的保护模式与系统 {slot['id']} 的配置不符")
         validate_slot_volume_names(self.ctx, present.values())
         bind_volumes(self.ctx, slot["system"], slot["data"])
-        self.ctx.hook("volumes_selected", present[slot["system"]], present[slot["data"]])
+        self.ctx.hook("volumes_selected", present[slot["system"]], present.get(slot["data"]))
         self.save_layout()
         return slot["system"], slot["data"]
 

@@ -158,6 +158,13 @@ FIXUPS = {**akd_identity.FIXUPS, **apsd.FIXUPS, **ios_storage.FIXUPS, **fips.FIX
           **biometrickit.FIXUPS, **touchid_unlock.FIXUPS, **oobe_keyboard.FIXUPS, **touchid_enroll.FIXUPS,
           **diskarbitration.FIXUPS}
 
+# single_volume 时排除的定点修补（如 sbin/mount 走原生单卷可写根）；默认空集，不影响卷组目标
+_EXCLUDE = set()
+
+
+def _fixups():
+    return {k: v for k, v in FIXUPS.items() if k not in _EXCLUDE}
+
 
 def _machos(src):
     for root, dirs, files in rootread.walk(src):
@@ -181,7 +188,7 @@ def _one(src, out, rel, st):
     data = arm64e.thin_arm64e(Path(rootread.readable(src / rel)).read_bytes())
     if data is None:
         return rel, None, None, True
-    fixup = FIXUPS.get(rel)
+    fixup = _fixups().get(rel)
     if fixup:
         fixup(data)
     stats, hashes = arm64e.macho_rewrite(data, IOS_ENTITLEMENTS)
@@ -284,7 +291,7 @@ def _dsc_digest(extra):
 
 def _fixup_modules():
     import sys
-    return [sys.modules[f.__module__] for f in FIXUPS.values()]
+    return [sys.modules[f.__module__] for f in _fixups().values()]
 
 
 def _dsc_cdhash(path):
@@ -319,8 +326,9 @@ def _refresh(src, out, report, extra):
     info = json.loads(report.read_text())
     rows, stale = [], []
     digest = _digest(_fixup_modules())
-    if info.get("fixups") != digest:
-        rels = sorted(set(FIXUPS) | set(info.get("fixup_files", ())))   # 撤掉的修补也要从原版还原
+    active = _fixups()
+    if info.get("fixups") != digest or info.get("fixup_files") != sorted(active):
+        rels = sorted(set(active) | set(info.get("fixup_files", ())))   # 撤掉的修补也要从原版还原
         changed = 0
         for rel in rels:
             if (src / rel).exists():
@@ -330,7 +338,7 @@ def _refresh(src, out, report, extra):
                 new = [(h.hex(), kind) for h, kind in _one(src, out, rel, rootread.lstat(src / rel))[2]]
                 rows += new
                 changed += sorted(old) != sorted(h for h, _ in new)
-        info["fixups"], info["fixup_files"] = digest, sorted(FIXUPS)
+        info["fixups"], info["fixup_files"] = digest, sorted(active)
         # 只有产物真的变了才报“有变”：补丁模块改了注释等不影响字节时，重写结果与原来一致
         if changed:
             log.log(f"用户态改写层：Mach-O 修补有变，从原版重写 {len(rels)} 个文件，其中 {changed} 个内容变了")
@@ -372,6 +380,8 @@ def _refresh(src, out, report, extra):
 
 def build(ctx):
     """返回改写层目录；已生成则复用（修补变了只重写被修补的文件）。"""
+    global _EXCLUDE
+    _EXCLUDE = {"sbin/mount"} if ctx.t["volumes"].get("single_volume") else set()
     out = out_dir(ctx)
     report = out.parent / "macos-userland.json"
     src = Path(ctx.mount_userland())
@@ -402,7 +412,7 @@ def build(ctx):
     (out.parent / "macos-cdhashes.txt").write_text("".join(f"{h} {k}\n" for h, k in rows))
     report.write_text(json.dumps({"dsc": dsc_stats, "machos": total, "x86_only": skipped,
                                   "compression_mismatch": mismatch, "fixups": _digest(_fixup_modules()),
-                                  "fixup_files": sorted(FIXUPS),
+                                  "fixup_files": sorted(_fixups()),
                                   "dsc_patches": _dsc_digest(ctx.t.get("dsc_patches", ()))},
                                  ensure_ascii=False, indent=1))
     log.log(f"改写完成：DSC {dsc_stats['images']} 个镜像，Mach-O {total.get('files', 0)} 个，"

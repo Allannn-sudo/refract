@@ -69,7 +69,7 @@ def locate(kernel):
                 table=table, table_end=table + size, entries=size // 0x18, refs=refs)
 
 
-def build(kernel, data, allocate, work, ext=False, fp16=False):
+def build(kernel, data, allocate, work, ext=False, fp16=False, sha512=False):
     """把模拟写进 data（kernel.data 的可写副本），返回报告。allocate(kernel, size) 给 cave 地址。"""
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
@@ -81,7 +81,8 @@ def build(kernel, data, allocate, work, ext=False, fp16=False):
     if fp16:
         defines["FP16_EMU"] = None
         objs = kcc.compile_sources([source], work, defines)
-        objs += kcc.compile_sources([source.with_name("fp16_emul.c")], work, cflags=("-fno-math-errno", "-ffixed-x18", "-Os"), fp=True)
+        fp16_defines = {"EMUL_SHA512": None} if sha512 else None
+        objs += kcc.compile_sources([source.with_name("fp16_emul.c")], work, fp16_defines, cflags=("-fno-math-errno", "-ffixed-x18", "-Os"), fp=True)
         code, _, _ = kcc.link(objs, 0, 0, {})
         base = allocate(kernel, len(code))
         code, data_size, labels = kcc.link(objs, base, 0, {})          # adrp 按最终地址重链

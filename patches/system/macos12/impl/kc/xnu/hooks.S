@@ -226,6 +226,30 @@ IOGPU iogpu_dev, refract_iogpu_dev, w2          // AGXDevice::getTargetAndMethod
 IOGPU iogpu_shared, refract_iogpu_shared, w1    // AGXSharedUserClient::externalMethod：w1 = 选择子
 IOGPU iogpu_queue, refract_iogpu_queue, w1      // AGXCommandQueue::externalMethod：w1 = 选择子
 
+#ifdef IOGPU_A9
+// A9 / S8000：AGXDeviceUserClient::externalMethod 入口，把 macOS 的 device 选择子翻成 iOS 的
+// （refract_iogpu_devsel）。挂在 cmp w1,#0x2c 之前，额外保存 x8 与 x30。
+.globl _hk_iogpu_devsel
+_hk_iogpu_devsel:
+    stp x0, x1, [sp, #-0x40]!
+    stp x2, x3, [sp, #0x10]
+    stp x4, x5, [sp, #0x20]
+    stp x8, x30, [sp, #0x30]
+    bl refract_iogpu_devsel
+    mov x9, x0
+    ldp x8, x30, [sp, #0x30]
+    ldp x4, x5, [sp, #0x20]
+    ldp x2, x3, [sp, #0x10]
+    ldp x0, x1, [sp], #0x40
+    mov w1, w9
+.globl _hk_iogpu_devsel_orig
+_hk_iogpu_devsel_orig:
+    nop                                 // 重放：cmp w1, #0x2c
+.globl _hk_iogpu_devsel_back
+_hk_iogpu_devsel_back:
+    nop
+#endif
+
 // IOAccelSharedUserClient2::free(this) 入口（AGXSharedUserClient 没覆盖 free，与基类共用）：
 // C 里按 vtable 认出 AGXSharedUserClient，清掉它的脏区环槽位；随后重放原指令进原函数
 .globl _hk_iogpu_close
@@ -396,6 +420,7 @@ _hk_nvram_perm_back:
 // IONVRAMCHRPHandler 写 common 分区的容量检查：`ldr w9, [x19, #0x38]`（分区大小）换成 C 算出的上限
 // （nvram_reserve.c）。x19 = handler，x20 = 变量名，w9 = 旧条目长度，w23 = 新条目长度；
 // 此处只有 w8（改后的已用量）还活着。
+#ifndef REFRACT_NO_NVRAM_RESERVE
 .globl _hk_nvram_reserve
 _hk_nvram_reserve:
     stp x8, x30, [sp, #-0x10]!
@@ -409,3 +434,4 @@ _hk_nvram_reserve:
 .globl _hk_nvram_reserve_back
 _hk_nvram_reserve_back:
     nop
+#endif
