@@ -344,10 +344,10 @@ def main(argv=None):
     gui_ask.take_stdin()
     if argv and argv[0] == "llb":
         from core.llb import main as llb_main
-        return llb_main(argv[1:])
+        return _backup_after(llb_main(argv[1:]))
     if argv and argv[0] == "slots":
         from core.slots_cli import main as slots_main
-        return slots_main(argv[1:])
+        return _backup_after(slots_main(argv[1:]))
     args = build_parser().parse_args(argv)
     if args.stage in ("init", "all"):
         from core.host_deps import check_linux
@@ -390,7 +390,15 @@ def main(argv=None):
         flow.close()
     if ctx.slot:
         record_stage(ctx, args.stage)
-    return 0
+    return _backup_after(0)
+
+
+def _backup_after(code):
+    """成功结束时，这次运行写过设备就再备份一次 state/（没写过不做事）。原样返回退出码。"""
+    if not code:
+        from core import state_backup
+        state_backup.after()
+    return code
 
 
 def _record_partial_all(ctx, done):
@@ -399,6 +407,8 @@ def _record_partial_all(ctx, done):
         for stage in ("install", "build"):
             if stage in done:
                 record_stage(ctx, stage)
+        if "install" in done:
+            _backup_after(0)            # 设备已经写完，只是后面的构建或启动没成
     except Exception as exc:
         log.warn(f"记录已完成的阶段失败：{exc}")
 
