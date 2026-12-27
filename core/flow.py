@@ -117,6 +117,12 @@ class Flow:
             self._auto_donor()
             self._refresh_donor()
 
+    def _before_write(self):
+        """要写设备的阶段用它代替 _need_ramdisk：设备核对过、donor 快照也抓好之后，写之前先备份 state/。"""
+        self._need_ramdisk()
+        from . import state_backup
+        state_backup.before()
+
     def _auto_donor(self):
         """新设备或刷机后（这一代还没有 donor 快照）第一次写盘：s1 上还是原机系统，先从 s1 抓快照。"""
         if not getattr(self.ctx, "donor_auto", False) or self.ctx.donor_dir:
@@ -244,7 +250,7 @@ class Flow:
     # ============================ volumes ============================
     def volumes(self):
         self._jailbreak_guard("volumes")
-        self._need_ramdisk()
+        self._before_write()
         self._clear_checkpoints()      # System 会被清空，之前的断点全部作废
         try:
             self._slot_prepare_volumes()
@@ -257,7 +263,7 @@ class Flow:
     def rootfs(self):
         self._jailbreak_guard("rootfs")
         self.ctx.hook("before_stage", "rootfs")
-        self._need_ramdisk()
+        self._before_write()
         self._respect_data()
         # 记"未装"、清断点推迟到第一次以读写方式挂 System 时（见 Ramdisk.mount）：
         # 写入之前就失败或被取消（准备、donor 门禁、构建改写层…），System 原样未动，现有系统照常能启动
@@ -297,7 +303,7 @@ class Flow:
     def patch_rootfs(self, finalize_only=False):
         self._jailbreak_guard("patch-rootfs")
         self.ctx.hook("before_stage", "patch-rootfs")
-        self._need_ramdisk()
+        self._before_write()
         self._respect_data()
         try:
             self.ctx.installation.prepare()
