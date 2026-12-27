@@ -277,5 +277,5 @@ class Jetsam(Patch):
         ctx.patch_reports[self.id] = dict(raised=[f"{c}/{label}: {old}→{new}" for c, label, old, new in changes],
                                           limits=[f"{c}/{label}: {old}→{new}" for c, label, old, new in limits])
         ctx.installation.mount_system()
-        ctx.ssh.deploy_path(str(root), "/mnt6", uid=0, gid=0)
+        ctx.ssh.deploy_layer(root)
         ctx.ssh.sync()

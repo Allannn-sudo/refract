@@ -90,7 +90,7 @@ class WindowButtons(Patch):
         install = enabled(ctx)
         ctx.patch_reports[self.id] = dict(installed=install)
         ctx.installation.mount_system()
-        ctx.ssh.deploy_path(str(root), "/mnt6", uid=0, gid=0)
+        ctx.ssh.deploy_layer(root)
         if not install:     # 之前装过、这次关掉：删掉旧的代理
             ctx.ssh.sh(f"/bin/rm -f /mnt6/{AGENT_BINARY} /mnt6/{PLIST}")
         ctx.ssh.sync()

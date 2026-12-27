@@ -362,6 +362,7 @@ class Flow:
         每个 patch 成功后写一个完成标记；同一 workdir 重跑时跳过已完成的 patch，
         标记由 volumes / rootfs 阶段清空，避免设备被重建后误跳；标记里带代码指纹，补丁改过就重跑。
         """
+        from .deployed import Deployed
         from .patch import code_digest
         ran = skipped = 0
         resumable = "stream" not in roles
@@ -378,24 +379,49 @@ class Flow:
         for p in self.sel.get("rootfs", []):
             if p.role not in roles:
                 continue
-            marker = os.path.join(ckpt, p.id)
-            marker_version, code = self._marker_version(p), code_digest(p)
-            if resumable and getattr(p, "resumable", True) and os.path.exists(marker):
-                # 没带代码指纹、或指纹还没算 tools/ 的是以前留下的断点，照旧认，顺便补上现在的指纹，以后改了代码才会重跑；
-                # 设备上的文件不一定是现在的代码装的，记成 kept（见 _rootfs_behind）
-                done, now = Path(marker).read_text(), f"{marker_version}|code={code}"
-                if done in (now, f"{now}|kept", marker_version, f"{marker_version}|code={code_digest(p, tools=False)}"):
-                    if done != now:
-                        Path(marker).write_text(f"{now}|kept")
-                    log.log(f"✓ {p.id} 已完成（断点），跳过")
-                    skipped += 1
-                    continue
+            marker = Path(ckpt, p.id)
+            now = f"{self._marker_version(p)}|code={code_digest(p)}"
+            if resumable and self._checkpointed(p):
+                if marker.read_text() != now:
+                    marker.write_text(f"{now}|kept")
+                log.log(f"✓ {p.id} 已完成（断点），跳过")
+                skipped += 1
+                continue
             log.log(f"→ {p.id}")
-            p.apply(self.ctx)
             if resumable:
-                Path(marker).write_text(f"{marker_version}|code={code}")
+                self.ctx.deployed = Deployed(ckpt, p.id, fresh=not marker.exists(), owned=lambda p=p: self._written_later(p))
+            try:
+                p.apply(self.ctx)
+                if resumable:
+                    self.ctx.deployed.finish()
+            finally:
+                self.ctx.deployed = None
+            if resumable:
+                marker.write_text(now)
             ran += 1
         log.log(f"rootfs {roles} 完成，执行 {ran} 个 patch，断点跳过 {skipped} 个。")
+
+    def _checkpointed(self, p):
+        """补丁按断点算完成了。没带代码指纹、或指纹还没算 tools/ 的是以前留下的断点，照旧认；_run_patches 顺便补上现在的指纹，
+        以后改了代码才会重跑。设备上的文件不一定是现在的代码装的，记成 kept（见 _rootfs_behind）。"""
+        from .patch import code_digest
+        marker = Path(self._checkpoint_dir(), p.id)
+        if not getattr(p, "resumable", True) or not marker.exists():
+            return False
+        version = self._marker_version(p)
+        now = f"{version}|code={code_digest(p)}"
+        return marker.read_text() in (now, f"{now}|kept", version, f"{version}|code={code_digest(p, tools=False)}")
+
+    def _written_later(self, p):
+        """排在 p 后面、已完成（这次不会重跑）的补丁写过的系统文件。没有写入记录的按它声明的 replaces 算。"""
+        from .deployed import Deployed
+        patches = self.sel["rootfs"]
+        paths = set()
+        for later in patches[patches.index(p) + 1:]:
+            if later.role in ("overlay", "finalize") and self._checkpointed(later):
+                record = Deployed.load(self._checkpoint_dir(), later.id)
+                paths |= {str(x).lstrip("/") for x in later.replaces(self.ctx)} if record is None else record.keys()
+        return paths
 
     def _rootfs_behind(self):
         """设备上有没有不是现在的代码装的 rootfs 补丁。以前留下的断点（kept、没带代码指纹）说不准，也算有。"""

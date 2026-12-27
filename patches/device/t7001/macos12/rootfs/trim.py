@@ -569,7 +569,7 @@ class Trim(Patch):
         ctx.patch_reports[self.id] = report
         ctx.installation.mount_system()
         session = ctx.ssh
-        session.deploy_path(str(root), "/mnt6", uid=0, gid=0)
+        session.deploy_layer(root)
         if not (root / FIRSTLOGIN_PLIST).exists():     # 之前装过、这次两个用户级开关都关了：删掉旧的首次登录代理
             session.sh(f"/bin/rm -f /mnt6/{FIRSTLOGIN_SCRIPT} /mnt6/{FIRSTLOGIN_PLIST}")
         session.sync()

@@ -89,7 +89,7 @@ class Autobrightness(Patch):
         install, auto = enabled(ctx)
         ctx.patch_reports[self.id] = dict(floor=install, auto=auto)
         ctx.installation.mount_system()
-        ctx.ssh.deploy_path(str(root), "/mnt6", uid=0, gid=0)
+        ctx.ssh.deploy_layer(root)
         if not install:     # 之前装过、这次关掉：删掉旧的代理
             ctx.ssh.sh("/bin/rm -f /mnt6/usr/libexec/refract-autobrightnessd "
                        "/mnt6/System/Library/LaunchAgents/com.refract.autobrightness.plist")

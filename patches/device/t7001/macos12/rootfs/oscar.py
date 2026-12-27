@@ -74,5 +74,5 @@ class Oscar(Patch):
     def apply(self, ctx, art=None):
         root, _ = build(ctx)
         ctx.installation.mount_system()
-        ctx.ssh.deploy_path(str(root), "/mnt6", uid=0, gid=0)
+        ctx.ssh.deploy_layer(root)
         ctx.ssh.sync()

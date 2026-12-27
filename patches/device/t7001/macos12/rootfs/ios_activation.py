@@ -229,7 +229,7 @@ def cdhashes(ctx):
 
 def install(ctx):
     layer, _ = build(ctx)
-    ctx.ssh.deploy_path(str(layer), "/mnt6", uid=0, gid=0)
+    ctx.ssh.deploy_layer(layer)
     # 守护进程以登录用户（uid 501）在用户域里跑：SEP 引用密钥只在用户会话域里能建，所以状态目录归 501
     dirs = " ".join(f"/mnt6/private/var/{d}" for d in STATE_DIRS)
     ctx.ssh.sh(f"mkdir -p {dirs} && /usr/sbin/chown -R 501:20 {dirs}")

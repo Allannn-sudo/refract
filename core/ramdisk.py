@@ -851,6 +851,18 @@ class Ramdisk:
             return
         self._deploy_file(source, dest)
 
+    def deploy_layer(self, root, skip=()):
+        """把一层覆盖到系统卷根，属主统一 root:wheel。补丁重跑时只写和上次不同的文件（见 core/deployed）；
+        写完还会在设备上改这些文件的补丁不能用它。"""
+        def send(unchanged):
+            self.deploy_path(root, "/mnt6", uid=0, gid=0, skip=unchanged)
+        root = os.path.abspath(root)
+        deployed = getattr(self.ctx, "deployed", None)
+        if deployed:
+            deployed.write(root, send, skip)
+        else:
+            send(set(skip))
+
     def deploy_relative_paths(self, root, paths, dest, uid=None, gid=None,
                               overwrite=False, timeout=3600):
         """从本地 root 流式部署指定相对路径集合，保留目录结构；给了 uid/gid 就统一属主。"""

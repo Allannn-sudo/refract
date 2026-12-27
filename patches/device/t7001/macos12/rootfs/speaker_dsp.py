@@ -208,7 +208,7 @@ class SpeakerDsp(Patch):
     def apply(self, ctx, art=None):
         root = build(ctx)
         ctx.installation.mount_system()
-        ctx.ssh.deploy_path(str(root), "/mnt6", uid=0, gid=0)
+        ctx.ssh.deploy_layer(root)
         if not enabled(ctx):                    # 以前开过、这次关掉：原版里没有这两个文件
             ctx.ssh.sh("/bin/rm -f " + " ".join(f"/mnt6/{path}" for path in PROTECTION_FILES))
         ctx.ssh.sync()

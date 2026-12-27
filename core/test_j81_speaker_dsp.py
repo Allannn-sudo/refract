@@ -143,7 +143,7 @@ class ProtectionTests(unittest.TestCase):
         self.assertEqual(SpeakerDsp.settings, {dsp.SETTING: True})
         for on in (True, False):
             commands = []
-            ssh = SimpleNamespace(deploy_path=lambda *a, **k: None, sh=commands.append, sync=lambda: None)
+            ssh = SimpleNamespace(deploy_layer=lambda root: None, sh=commands.append, sync=lambda: None)
             ctx = SimpleNamespace(t={dsp.SETTING: on}, ssh=ssh, installation=SimpleNamespace(mount_system=lambda: None))
             with mock.patch.object(dsp, "build", return_value="root"):
                 SpeakerDsp().apply(ctx)
