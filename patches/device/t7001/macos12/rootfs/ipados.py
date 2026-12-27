@@ -384,6 +384,11 @@ def _mac_path(path, target, own):
     raise ValueError(f"macOS 没有 {path} 的对应库")
 
 
+def _moved(entry):
+    """派生时为搬了家的符号补上的依赖（runtime_libraries.follow_moved）：已经是 macOS 的路径，原样保留。"""
+    return {path: path for path in entry["runtime"].get("moved_to", ())}
+
+
 def _has_mac(path, target):
     try:
         return bool(_mac_path(path, target, ()))
@@ -739,12 +744,12 @@ def _add_h264(ctx, work, info):
             if dep not in real and dep not in own:
                 target.images[dep] = target.images[path]
         extracted = derive.extract(ipad / IOS_CACHE, tool, library, work / "extracted")
-        derive.build_one(library, extracted, work / "libraries", work, source, target, derive.Resolver(source),
-                         nearest_export=True)
+        entry = derive.build_one(library, extracted, work / "libraries", work, source, target, derive.Resolver(source),
+                                 nearest_export=True)
     binary = root / PLACE[library].lstrip("/")
     binary.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(work / "libraries" / library.lstrip("/"), binary)
-    ios_binary.retarget(binary, {**mapping, library: PLACE[library], **{d: p for d, (p, _) in H264_SHIMS.items()}})
+    ios_binary.retarget(binary, {**_moved(entry), **mapping, library: PLACE[library], **{d: p for d, (p, _) in H264_SHIMS.items()}})
     ios_binary.add_exports(binary, H264_EXPORTS)
     binary.chmod(0o755)
     hashes = [ios_binary.sign(binary), *_h264_bundle_files(root)]
@@ -866,11 +871,11 @@ def _add_gl(ctx, work, info):
             if dep not in real and dep not in own:
                 target.images[dep] = target.images[path]
         extracted = derive.extract(ipad / IOS_CACHE, tool, library, work / "extracted")
-        derive.build_one(library, extracted, work / "libraries", work, source, target, derive.Resolver(source), nearest_export=True)
+        entry = derive.build_one(library, extracted, work / "libraries", work, source, target, derive.Resolver(source), nearest_export=True)
     binary = root / PLACE[library].lstrip("/")
     binary.unlink(missing_ok=True)
     shutil.copy2(work / "libraries" / library.lstrip("/"), binary)
-    ios_binary.retarget(binary, {**mapping, library: PLACE[library]})
+    ios_binary.retarget(binary, {**_moved(entry), **mapping, library: PLACE[library]})
     binary.chmod(0o755)
     hashes = [ios_binary.sign(binary), _glvm_relay(root)]
     data = compiler.read_bytes()
@@ -1070,10 +1075,10 @@ def build(ctx):
         hashes += camera.build(ipad, mac, root, ios_binary.sign, ios_binary.entitlements)
         for library in LIBRARIES:
             extracted = derive.extract(ipad / IOS_CACHE, tool, library, work / "extracted")
-            derive.build_one(library, extracted, work / "libraries", work, source, target,
-                             derive.Resolver(source),
-                             nearest_export=library in IOS_TOOLCHAIN or library in (HEVC_DECODER, H264_DECODER, camera.H6ISP),
-                             skip_sections=camera.H6ISP_SKIP if library == camera.H6ISP else ())
+            entry = derive.build_one(library, extracted, work / "libraries", work, source, target,
+                                     derive.Resolver(source),
+                                     nearest_export=library in IOS_TOOLCHAIN or library in (HEVC_DECODER, H264_DECODER, camera.H6ISP),
+                                     skip_sections=camera.H6ISP_SKIP if library == camera.H6ISP else ())
             binary = root / PLACE.get(library, library).lstrip("/")
             binary.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(work / "libraries" / library.lstrip("/"), binary)
@@ -1085,7 +1090,7 @@ def build(ctx):
             shims = {dep: path for dep, (path, _) in HEVC_SHIMS.items()} if library == HEVC_DECODER else \
                 {dep: path for dep, (path, _) in H264_SHIMS.items()} if library == H264_DECODER else \
                 {"/usr/lib/libSystem.B.dylib": GG_SHIM} if library in GG_LIBRARIES else {}
-            ios_binary.retarget(binary, {**mapping, library: PLACE.get(library, library), **shims},
+            ios_binary.retarget(binary, {**_moved(entry), **mapping, library: PLACE.get(library, library), **shims},
                       (AGX_SHIM,) if library == AGX_DRIVER else ())
             if library == H264_DECODER:
                 ios_binary.add_exports(binary, H264_EXPORTS)       # 在去签名之后、重签之前
